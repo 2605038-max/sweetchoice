@@ -82,7 +82,7 @@ require_once __DIR__ . '/../includes/header.php';
                                 <?= renderOrderStatusBadge($ord['status']); ?>
                                 <?php if ($gameDisc > 0): ?>
                                     <span class="badge" style="background:#EDF9EA; color:#265B1D; border:1px solid #B8E4AE; font-size:0.74rem;">
-                                        🎮 <?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?> -<?= formatPrice($gameDisc); ?>
+                                        <?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?> -<?= formatPrice($gameDisc); ?>
                                     </span>
                                 <?php endif; ?>
                             </div>
@@ -110,7 +110,7 @@ require_once __DIR__ . '/../includes/header.php';
     <?php else: ?>
         <!-- Guest Lookup Card -->
         <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:30px; box-shadow:var(--shadow-sm); max-width:640px; margin-bottom:30px;">
-            <h3 style="font-size:1.2rem; margin-bottom:12px;">🔍 <?= e(__('order_guest_lookup_title', 'Guest Order Lookup')); ?></h3>
+            <h3 style="font-size:1.2rem; margin-bottom:12px;"><?= e(__('order_guest_lookup_title', 'Guest Order Lookup')); ?></h3>
             <p style="font-size:0.9rem; color:var(--color-secondary-text); margin-bottom:20px;">
                 <?= e(__('order_guest_lookup_desc', 'Placed an order previously without an account? Enter your Order Number and Email address to view your receipt and status.')); ?>
             </p>

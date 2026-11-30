@@ -76,11 +76,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pairingId = (int)($_POST['pairing_id'] ?? 0);
         $customPctRaw = trim($_POST['custom_discount_percent'] ?? '');
         $customPct = ($customPctRaw !== '' && is_numeric($customPctRaw)) ? max(0, min(100, (int)$customPctRaw)) : null;
+        $bundleAmtRaw = trim($_POST['bundle_discount_amount'] ?? '');
+        $bundleAmt = ($bundleAmtRaw !== '' && is_numeric($bundleAmtRaw)) ? max(0, (int)$bundleAmtRaw) : null;
+        $noteEn = trim($_POST['pairing_note_en'] ?? '') ?: null;
+        $noteJa = trim($_POST['pairing_note_ja'] ?? '') ?: null;
         $sortOrder = (int)($_POST['sort_order'] ?? 0);
         $isActive = !empty($_POST['is_active']) ? 1 : 0;
 
-        $upd = $pdo->prepare("UPDATE product_pairings SET custom_discount_percent = ?, sort_order = ?, is_active = ? WHERE id = ?");
-        $upd->execute([$customPct, $sortOrder, $isActive, $pairingId]);
+        $upd = $pdo->prepare("UPDATE product_pairings SET custom_discount_percent = ?, bundle_discount_amount = ?, pairing_note_en = ?, pairing_note_ja = ?, sort_order = ?, is_active = ? WHERE id = ?");
+        $upd->execute([$customPct, $bundleAmt, $noteEn, $noteJa, $sortOrder, $isActive, $pairingId]);
 
         setFlash('success', 'Pairing updated successfully.');
         header("Location: pairings.php" . (!empty($_POST['return_filter']) ? '?filter_product=' . (int)$_POST['return_filter'] : ''));
@@ -182,7 +186,7 @@ foreach ($pairingsList as $pr) {
 <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px; margin-bottom:24px;">
     <div>
         <h1 style="font-size:1.85rem; color:var(--color-deep-text); margin:0 0 6px 0;">
-            🌸 Product Pairing & Inventory Discounts
+            Product Pairing & Inventory Discounts
         </h1>
         <p style="color:var(--color-secondary-text); margin:0; font-size:0.95rem;">
             Define bidirectional dessert &amp; drink pairings. Items with high inventory automatically qualify for promotional discounts.
@@ -223,7 +227,7 @@ foreach ($pairingsList as $pr) {
 <!-- Top Section: Global Settings Configuration -->
 <div class="admin-card" style="margin-bottom:26px; border-left:4px solid var(--color-dusty-rose);">
     <h3 style="font-size:1.2rem; margin-bottom:14px; display:flex; align-items:center; gap:8px;">
-        ⚙️ Global Inventory Discount Settings
+        Global Inventory Discount Settings
     </h3>
     <form action="pairings.php" method="POST" style="display:flex; flex-wrap:wrap; gap:20px; align-items:flex-end;">
         <input type="hidden" name="action" value="update_global_settings">
@@ -259,7 +263,7 @@ foreach ($pairingsList as $pr) {
 
 <!-- Add New Pairing Section -->
 <div id="new-pairing-form" class="admin-card" style="margin-bottom:30px; background:#FAF7F6;">
-    <h3 style="font-size:1.25rem; margin-bottom:6px;">✨ Create Product Pairing (At least 3 Opposites)</h3>
+    <h3 style="font-size:1.25rem; margin-bottom:6px;">Create Product Pairing (At least 3 Opposites)</h3>
     <p style="font-size:0.88rem; color:var(--color-secondary-text); margin-bottom:18px;">
         Select a main product (dessert or drink). The system will automatically present opposite category options so you can pair at least 3 complementary items.
     </p>
@@ -332,7 +336,7 @@ foreach ($pairingsList as $pr) {
 <!-- Pairings Management Table -->
 <div class="admin-card">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:18px;">
-        <h3 style="font-size:1.25rem;">📋 Configured Pairings &amp; Real-Time Inventory Status</h3>
+        <h3 style="font-size:1.25rem;">Configured Pairings &amp; Real-Time Inventory Status</h3>
 
         <!-- Filter by Product -->
         <form method="GET" action="pairings.php" style="display:flex; gap:10px; align-items:center;">
@@ -453,7 +457,16 @@ foreach ($pairingsList as $pr) {
                             </td>
                             <td style="text-align:right;">
                                 <button type="button" class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:0.78rem;" 
-                                        onclick="openEditPairingModal(<?= $pr['id']; ?>, '<?= e(addslashes($pr['main_name_en'])); ?>', '<?= e(addslashes($pr['paired_name_en'])); ?>', '<?= $pr['custom_discount_percent'] ?? ''; ?>', <?= (int)$pr['sort_order']; ?>, <?= (int)$pr['is_active']; ?>);">
+                                        data-id="<?= (int)$pr['id']; ?>"
+                                        data-main="<?= e($pr['main_name_en']); ?>"
+                                        data-paired="<?= e($pr['paired_name_en']); ?>"
+                                        data-custom-pct="<?= e($pr['custom_discount_percent'] ?? ''); ?>"
+                                        data-bundle-amt="<?= e($pr['bundle_discount_amount'] ?? ''); ?>"
+                                        data-note-en="<?= e($pr['pairing_note_en'] ?? ''); ?>"
+                                        data-note-ja="<?= e($pr['pairing_note_ja'] ?? ''); ?>"
+                                        data-sort-order="<?= (int)$pr['sort_order']; ?>"
+                                        data-is-active="<?= (int)$pr['is_active']; ?>"
+                                        onclick="openEditPairingModal(this);">
                                     Edit
                                 </button>
                                 <form action="pairings.php" method="POST" style="display:inline; margin:0;" onsubmit="return confirm('Delete pairing between <?= e(addslashes($pr['main_name_en'])); ?> and <?= e(addslashes($pr['paired_name_en'])); ?>?');">
@@ -487,6 +500,21 @@ foreach ($pairingsList as $pr) {
             <div class="form-group">
                 <label class="form-label">Custom Discount % (leave blank to inherit global <?= $globalSettings['default_percent']; ?>%)</label>
                 <input type="number" name="custom_discount_percent" id="editCustomDiscount" class="form-control" min="0" max="90" placeholder="e.g. 15">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Fixed Bundle Discount Amount ¥ (optional; overrides % when set)</label>
+                <input type="number" name="bundle_discount_amount" id="editBundleDiscountAmt" class="form-control" min="0" max="5000" placeholder="e.g. 80">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Pairing Note (English)</label>
+                <input type="text" name="pairing_note_en" id="editPairingNoteEn" class="form-control" maxlength="255" placeholder="e.g. Sparkling yuzu lifts the bright lemon cream cheese.">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Pairing Note (Japanese)</label>
+                <input type="text" name="pairing_note_ja" id="editPairingNoteJa" class="form-control" maxlength="255" placeholder="例：爽やかなゆずがレモンチーズケーキの風味を引き立てます。">
             </div>
 
             <div class="form-group">
@@ -575,12 +603,15 @@ function updateSelectedCount() {
     }
 }
 
-function openEditPairingModal(id, mainName, pairedName, customPct, sortOrder, isActive) {
-    document.getElementById('editPairingId').value = id;
-    document.getElementById('editPairingDescription').textContent = `${mainName} ➔ ${pairedName}`;
-    document.getElementById('editCustomDiscount').value = customPct;
-    document.getElementById('editSortOrder').value = sortOrder;
-    document.getElementById('editIsActive').checked = (isActive === 1);
+function openEditPairingModal(btn) {
+    document.getElementById('editPairingId').value = btn.dataset.id || '0';
+    document.getElementById('editPairingDescription').textContent = `${btn.dataset.main || ''} ➔ ${btn.dataset.paired || ''}`;
+    document.getElementById('editCustomDiscount').value = btn.dataset.customPct || '';
+    document.getElementById('editBundleDiscountAmt').value = btn.dataset.bundleAmt || '';
+    document.getElementById('editPairingNoteEn').value = btn.dataset.noteEn || '';
+    document.getElementById('editPairingNoteJa').value = btn.dataset.noteJa || '';
+    document.getElementById('editSortOrder').value = btn.dataset.sortOrder || '0';
+    document.getElementById('editIsActive').checked = (btn.dataset.isActive === '1');
     document.getElementById('editPairingModal').style.display = 'flex';
 }
 

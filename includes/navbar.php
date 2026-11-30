@@ -15,11 +15,29 @@ $currentLang = getCurrentLang();
 <header class="site-navbar">
     <div class="container nav-container">
         <!-- Brand Logo -->
-        <a href="index.php" class="brand-wrapper">
-            <div class="brand-identity">
-                <span class="brand-text">SWEET CHOICE</span>
-                
-            </div>
+        <a href="index.php" class="brand-wrapper" aria-label="Sweet Choice - Home">
+            <span class="brand-emblem" aria-hidden="true">
+                <svg class="brand-emblem-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Solid Deep Espresso Heritage Patisserie Seal -->
+                    <circle class="emblem-seal-bg" cx="24" cy="24" r="22.5" fill="#382118"/>
+                    <!-- Precision Champagne-Cream Inner Hairline Ring -->
+                    <circle class="emblem-ring-inner" cx="24" cy="24" r="18.6" stroke="#E7D4C3" stroke-width="0.95"/>
+                    <!-- Minimal Cardinal Accent Dots -->
+                    <circle cx="24" cy="5.4" r="1.05" fill="#D99AA2"/>
+                    <circle cx="24" cy="42.6" r="1.05" fill="#D99AA2"/>
+                    <!-- Bespoke Engraved Monogram SC -->
+                    <text x="17.8" y="30.2" text-anchor="middle" font-family="'Cinzel', 'Playfair Display', Georgia, serif" font-size="16.5" font-weight="600" fill="#FAF6F0">S</text>
+                    <circle cx="24" cy="24.2" r="1.15" fill="#D99AA2"/>
+                    <text x="30.6" y="30.2" text-anchor="middle" font-family="'Cinzel', 'Playfair Display', Georgia, serif" font-size="16.5" font-weight="600" fill="#FAF6F0">C</text>
+                </svg>
+            </span>
+            <span class="brand-divider" aria-hidden="true"></span>
+            <span class="brand-identity">
+                <span class="brand-text">
+                    <span class="brand-word"><span class="brand-initial">S</span>weet</span>
+                    <span class="brand-word"><span class="brand-initial">C</span>hoice</span>
+                </span>
+            </span>
         </a>
 
         <!-- Desktop Navigation Links -->
@@ -44,7 +62,7 @@ $currentLang = getCurrentLang();
             <!-- Mini Game Navigation Item(new) -->
             <li class="nav-item">
                 <a href="game/index.html?lang=<?= e($currentLang); ?>" class="nav-game-link" title="<?= isJapanese() ? '走るケーキゲームで遊ぶ' : 'Play Running Cake Game'; ?>">
-                    <span style="margin-right: 4px;">🎮</span><?= isJapanese() ? 'ミニゲーム' : 'Mini Game'; ?>
+                    <?= isJapanese() ? 'ミニゲーム' : 'Mini Game'; ?>
                 </a>
             </li>
             <?php if (isLoggedIn()): ?>

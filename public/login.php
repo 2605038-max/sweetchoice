@@ -70,7 +70,7 @@ require_once __DIR__ . '/../includes/header.php';
 
             <?php if ($fromCheckout): ?>
                 <div class="alert alert-info" style="font-size:0.86rem; margin-bottom:18px;">
-                    🛒 <?= e(__('auth_checkout_notice', 'Please log in or create an account to continue to checkout. Your cart items are safely saved.')); ?>
+                    <?= e(__('auth_checkout_notice', 'Please log in or create an account to continue to checkout. Your cart items are safely saved.')); ?>
                 </div>
             <?php endif; ?>
 

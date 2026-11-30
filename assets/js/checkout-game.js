@@ -164,7 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
             startBtns.forEach((b) => {
                 b.style.display = 'inline-flex';
                 b.disabled = true;
-                b.textContent = '🎮 ' + formatStr(i18n.round_in_progress, state.active_attempt.attempt_number);
+                b.textContent = formatStr(i18n.round_in_progress, state.active_attempt.attempt_number);
             });
             adBtns.forEach((b) => { b.style.display = 'none'; });
             contBtns.forEach((b) => { b.style.display = 'none'; });
@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (state.can_start_attempt) {
             const nextNum = used + 1;
-            const label = '🎮 ' + (nextNum === 1 ? i18n.start_free : formatStr(i18n.start_unlocked, nextNum));
+            const label = nextNum === 1 ? i18n.start_free : formatStr(i18n.start_unlocked, nextNum);
             startBtns.forEach((b) => {
                 b.style.display = 'inline-flex';
                 b.disabled = isBusy;
@@ -194,7 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
             adBtns.forEach((b) => {
                 b.style.display = 'inline-flex';
                 b.disabled = isBusy;
-                b.textContent = '🎬 ' + i18n.watch_ad_btn;
+                b.textContent = i18n.watch_ad_btn;
             });
         } else {
             adBtns.forEach((b) => { b.style.display = 'none'; });
@@ -255,7 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (res.success) {
                 if (res.is_winning) {
-                    showFeedback('success', '🎉 ' + (res.message || ''));
+                    showFeedback('success', res.message || '');
                 } else {
                     showFeedback('info', res.message || '');
                 }
@@ -338,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (comp.state) state = comp.state;
                     closeDemoAdModal();
                     if (comp.success) {
-                        showFeedback('success', '🎬 ' + (comp.message || i18n.ad_unlocked_success));
+                        showFeedback('success', comp.message || i18n.ad_unlocked_success);
                     } else {
                         showFeedback('error', comp.error || i18n.unexpected_err);
                     }
@@ -414,7 +414,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Initial render
     renderUI();
     if (state.has_won && state.discount_amount > 0) {
-        showFeedback('success', '🎉 ' + (i18n.already_won_continue || i18n.discount_earned_badge));
+        showFeedback('success', i18n.already_won_continue || i18n.discount_earned_badge);
     } else if ((state.attempts_used || 0) >= (state.max_attempts || 3)) {
         showFeedback('info', i18n.all_attempts_used || '');
     }

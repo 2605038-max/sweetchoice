@@ -21,7 +21,7 @@
  *   --color-terracotta-lt:    #FBF0F2 (Soft Rose Tint)
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Noto+Serif+JP:wght@400;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Noto+Serif+JP:wght@400;600;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap');
 
 :root {
   /* Brand Color Palette: Warm Cream, Chocolate Brown, Dusty Rose */
@@ -222,8 +222,8 @@ body.page-home .site-navbar {
   z-index: 1000;
 }
 
-body.page-home .site-navbar:not(.scrolled) .brand-text {
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.6);
+body.page-home .site-navbar:not(.scrolled) .brand-wrapper {
+  filter: none;
 }
 
 body.page-home .site-navbar:not(.scrolled) .nav-item a {
@@ -254,38 +254,172 @@ body.page-home .hero-slider-section {
 }
 
 .brand-wrapper {
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  gap: 13px;
   text-decoration: none;
   flex-shrink: 0;
   white-space: nowrap;
-  margin-left: -45px;
+  padding: 4px 0;
+  transition: opacity 0.22s ease;
+}
+
+.brand-wrapper:hover {
+  color: inherit;
+}
+
+.brand-emblem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand-emblem-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.brand-emblem .emblem-seal-bg {
+  transition: fill 0.25s ease;
+}
+
+.brand-wrapper:hover .brand-emblem {
+  transform: scale(1.035);
+}
+
+.brand-wrapper:hover .brand-emblem .emblem-seal-bg {
+  fill: #27150E;
+}
+
+.brand-divider {
+  display: inline-block;
+  width: 1px;
+  height: 26px;
+  background-color: rgba(56, 33, 24, 0.26);
+  flex-shrink: 0;
 }
 
 .brand-identity {
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   flex-shrink: 0;
+  line-height: 1;
 }
+
 .brand-text {
-  font-family: var(--font-serif);
-  font-size: 1.85rem;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.42em;
+  font-family: 'Cinzel', 'Playfair Display', Georgia, serif;
+  font-size: 1.58rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--color-text-primary);
-  line-height: 1.1;
-  text-transform: none;
+  letter-spacing: 0.14em;
+  color: #2B1710;
+  line-height: 1;
+  text-transform: uppercase;
   white-space: nowrap;
   word-break: keep-all;
 }
+
+.brand-word {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.brand-initial {
+  display: inline-block;
+  font-size: 1.18em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #2B1710;
+}
+
 .brand-subtext {
+  display: block;
   font-family: var(--font-sans);
-  font-size: 0.64rem;
-  letter-spacing: 2.5px;
+  font-size: 0.54rem;
+  letter-spacing: 0.24em;
   color: var(--color-accent-natural);
   font-weight: 600;
-  margin-top: 2px;
+  margin-top: 5px;
   white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.brand-wrapper-footer {
+  padding: 0;
+  gap: 12px;
+}
+
+.brand-wrapper-footer .brand-emblem {
+  width: 44px;
+  height: 44px;
+}
+
+.brand-wrapper-footer .brand-divider {
+  height: 28px;
+}
+
+.brand-wrapper-footer .brand-text {
+  font-size: 1.42rem;
+}
+
+@media (max-width: 1120px) {
+  .brand-wrapper {
+    gap: 10px;
+  }
+  .brand-emblem {
+    width: 40px;
+    height: 40px;
+  }
+  .brand-divider {
+    height: 22px;
+  }
+  .brand-text {
+    font-size: 1.32rem;
+    letter-spacing: 0.11em;
+  }
+}
+
+@media (max-width: 768px) {
+  .brand-wrapper {
+    gap: 9px;
+  }
+  .brand-emblem {
+    width: 36px;
+    height: 36px;
+  }
+  .brand-divider {
+    height: 20px;
+  }
+  .brand-text {
+    font-size: 1.18rem;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (max-width: 420px) {
+  .brand-wrapper {
+    gap: 7px;
+  }
+  .brand-emblem {
+    width: 32px;
+    height: 32px;
+  }
+  .brand-divider {
+    display: none;
+  }
+  .brand-text {
+    font-size: 1.02rem;
+    letter-spacing: 0.08em;
+  }
 }
 
 
@@ -1313,17 +1447,19 @@ body.page-home .hero-slider-section {
 }
 
 .ai-loading-spinner {
-  font-size: 2rem;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-btn-primary);
+  border-radius: 50%;
   display: inline-block;
-  animation: aiSpinPulse 1.4s infinite ease-in-out;
+  animation: aiSpinPulse 0.9s infinite linear;
   margin-bottom: 12px;
-  color: var(--color-btn-primary);
 }
 
 @keyframes aiSpinPulse {
-  0% { transform: scale(0.9) rotate(0deg); opacity: 0.6; }
-  50% { transform: scale(1.1) rotate(180deg); opacity: 1; }
-  100% { transform: scale(0.9) rotate(360deg); opacity: 0.6; }
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }
 
 .ai-result-card {

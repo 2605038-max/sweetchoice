@@ -59,7 +59,6 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="auth-card-wrap auth-card-wrap-wide">
         <div class="checkout-card auth-card">
             <div style="text-align:center; margin-bottom:24px;">
-                <div style="font-size:2.2rem; margin-bottom:6px;">🌸</div>
                 <h1 style="font-size:1.8rem;"><?= e(__('register_title', 'Create an Account')); ?></h1>
                 <p style="font-size:0.88rem; color:var(--color-secondary-text); margin-top:6px;">
                     <?= e(__('auth_register_subtitle', 'Create your account to complete checkout, save favorites, and track orders.')); ?>
@@ -68,7 +67,7 @@ require_once __DIR__ . '/../includes/header.php';
 
             <?php if ($fromCheckout): ?>
                 <div class="alert alert-info" style="font-size:0.86rem; margin-bottom:18px;">
-                    🛒 <?= e(__('auth_checkout_notice', 'Please log in or create an account to continue to checkout. Your cart items are safely saved.')); ?>
+                    <?= e(__('auth_checkout_notice', 'Please log in or create an account to continue to checkout. Your cart items are safely saved.')); ?>
                 </div>
             <?php endif; ?>
 

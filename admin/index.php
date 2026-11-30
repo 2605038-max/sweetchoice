@@ -62,7 +62,7 @@ $lowStock = $pdo->query("SELECT p.*, c.name_en AS category_name FROM products p 
 
 <!-- Quick Actions Navigation Bar -->
 <div class="admin-card" style="margin-bottom:30px; background:#FAF7F6;">
-    <h3 style="font-size:1.1rem; margin-bottom:14px;">⚡ Management Quick Actions</h3>
+    <h3 style="font-size:1.1rem; margin-bottom:14px;">Management Quick Actions</h3>
     <div style="display:flex; flex-wrap:wrap; gap:12px;">
         <a href="products.php?action=new" class="btn btn-primary btn-sm">+ Add New Dessert</a>
         <a href="categories.php" class="btn btn-secondary btn-sm">Manage Categories</a>
@@ -78,7 +78,7 @@ $lowStock = $pdo->query("SELECT p.*, c.name_en AS category_name FROM products p 
     <!-- Recent Orders Table -->
     <div class="admin-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
-            <h3 style="font-size:1.25rem;">📦 Recent Orders</h3>
+            <h3 style="font-size:1.25rem;">Recent Orders</h3>
             <a href="orders.php" class="btn btn-secondary btn-sm">View All Orders &rarr;</a>
         </div>
 
@@ -152,7 +152,7 @@ $lowStock = $pdo->query("SELECT p.*, c.name_en AS category_name FROM products p 
     <!-- Right: Low Stock & Store Info -->
     <div>
         <div class="admin-card">
-            <h3 style="font-size:1.15rem; margin-bottom:14px; color:var(--color-danger);">⚠️ Inventory Alerts</h3>
+            <h3 style="font-size:1.15rem; margin-bottom:14px; color:var(--color-danger);">Inventory Alerts</h3>
             <?php if (empty($lowStock)): ?>
                 <p style="font-size:0.88rem; color:var(--color-secondary-text);">All desserts have adequate inventory.</p>
             <?php else: ?>
@@ -178,7 +178,7 @@ $lowStock = $pdo->query("SELECT p.*, c.name_en AS category_name FROM products p 
         </div>
 
         <div class="admin-card" style="background:#FAF8F7;">
-            <h3 style="font-size:1.15rem; margin-bottom:12px;">📍 Store Information</h3>
+            <h3 style="font-size:1.15rem; margin-bottom:12px;">Store Information</h3>
             <p style="font-size:0.85rem; color:var(--color-secondary-text); line-height:1.7;">
                 <strong>Ginza Flagship Boutique</strong><br>
                 Currency: <strong>Japanese Yen (¥ / JPY)</strong><br>

@@ -1,7 +1,8 @@
 <?php
 /**
  * Sweet Choice - Shopping Cart Page
- * Database-backed shopping cart with customization breakdown, quantity controls, and fee calculation.
+ * Database-backed shopping cart using the single shared product pricing source
+ * and strict Cake + Drink Pairing Bundle Discount engine.
  */
 
 require_once __DIR__ . '/../includes/db.php';
@@ -13,7 +14,66 @@ require_once __DIR__ . '/../includes/checkout.php';
 $pdo = getDB();
 $cartId = getOrCreateCartId($pdo);
 
-// Handle POST actions: Add, Update, Remove
+/**
+ * Helper: insert or increment a product in the active cart without creating duplicate rows.
+ */
+function addSingleProductToCart(PDO $pdo, int $cartId, int $productId, int $qty = 1, array $customSelections = []): bool {
+    $prodStmt = $pdo->prepare("SELECT id, name_en, name_ja, price, stock, availability FROM products WHERE id = ?");
+    $prodStmt->execute([$productId]);
+    $prod = $prodStmt->fetch();
+
+    if (!$prod || $prod['availability'] === 'sold_out' || (int)$prod['stock'] <= 0) {
+        return false;
+    }
+
+    $qty = max(1, $qty);
+    $customSummary = [];
+    $extraPricePerUnit = 0;
+
+    if (!empty($customSelections) && is_array($customSelections)) {
+        $placeholders = implode(',', array_fill(0, count($customSelections), '?'));
+        $cStmt = $pdo->prepare("SELECT * FROM product_customizations WHERE id IN ($placeholders) AND product_id = ?");
+        $cParams = array_values($customSelections);
+        $cParams[] = $productId;
+        $cStmt->execute($cParams);
+        $selectedCustoms = $cStmt->fetchAll();
+
+        foreach ($selectedCustoms as $c) {
+            $optName = isJapanese() ? $c['option_name_ja'] : $c['option_name_en'];
+            $grpName = isJapanese() ? $c['group_name_ja'] : $c['group_name_en'];
+            $customSummary[] = $grpName . ': ' . $optName . ($c['price_extra'] > 0 ? " (+¥{$c['price_extra']})" : "");
+            $extraPricePerUnit += (int)$c['price_extra'];
+        }
+    }
+
+    $summaryStr = !empty($customSummary) ? implode(' | ', $customSummary) : null;
+
+    // Merge with existing cart row matching same product + same customization (never split by discount)
+    $existingStmt = $pdo->prepare("
+        SELECT id, quantity FROM cart_items
+        WHERE cart_id = ? AND product_id = ?
+          AND (customization_summary = ? OR (customization_summary IS NULL AND ? IS NULL))
+        LIMIT 1
+    ");
+    $existingStmt->execute([$cartId, $productId, $summaryStr, $summaryStr]);
+    $existing = $existingStmt->fetch();
+
+    if ($existing) {
+        $newQty = min((int)$prod['stock'], (int)$existing['quantity'] + $qty);
+        $upd = $pdo->prepare("UPDATE cart_items SET quantity = ? WHERE id = ?");
+        $upd->execute([$newQty, $existing['id']]);
+    } else {
+        $ins = $pdo->prepare("
+            INSERT INTO cart_items (cart_id, product_id, quantity, customization_summary, customization_price, pairing_product_id, discount_percent, discount_amount, created_at)
+            VALUES (?, ?, ?, ?, ?, NULL, 0, 0, NOW())
+        ");
+        $ins->execute([$cartId, $productId, min($qty, (int)$prod['stock']), $summaryStr, $extraPricePerUnit]);
+    }
+
+    return true;
+}
+
+// Handle POST actions: Add, Add Bundle (Both), Update, Remove
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
@@ -21,74 +81,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $productId = (int)($_POST['product_id'] ?? 0);
         $qty = max(1, (int)($_POST['quantity'] ?? 1));
         $customSelections = $_POST['custom'] ?? [];
-        $isPairing = !empty($_POST['is_pairing']);
-        $parentProductId = isset($_POST['parent_product_id']) ? (int)$_POST['parent_product_id'] : null;
 
-        // Verify product exists and is available
-        $prodStmt = $pdo->prepare("SELECT id, name_en, name_ja, price, stock, availability FROM products WHERE id = ?");
-        $prodStmt->execute([$productId]);
-        $prod = $prodStmt->fetch();
-
-        if ($prod && $prod['availability'] !== 'sold_out') {
-            // Process selected customizations
-            $customSummary = [];
-            $extraPricePerUnit = 0;
-
-            if (!empty($customSelections) && is_array($customSelections)) {
-                $placeholders = implode(',', array_fill(0, count($customSelections), '?'));
-                $cStmt = $pdo->prepare("SELECT * FROM product_customizations WHERE id IN ($placeholders) AND product_id = ?");
-                $cParams = array_values($customSelections);
-                $cParams[] = $productId;
-                $cStmt->execute($cParams);
-                $selectedCustoms = $cStmt->fetchAll();
-
-                foreach ($selectedCustoms as $c) {
-                    $optName = isJapanese() ? $c['option_name_ja'] : $c['option_name_en'];
-                    $grpName = isJapanese() ? $c['group_name_ja'] : $c['group_name_en'];
-                    $customSummary[] = $grpName . ': ' . $optName . ($c['price_extra'] > 0 ? " (+¥{$c['price_extra']})" : "");
-                    $extraPricePerUnit += (int)$c['price_extra'];
-                }
-            }
-
-            $summaryStr = !empty($customSummary) ? implode(' | ', $customSummary) : null;
-
-            // Calculate pairing discount eligibility server-side
-            $discountPercent = 0;
-            $discountAmount = 0;
-            $pairingParentId = null;
-
-            if ($isPairing) {
-                $val = validatePairingEligibility($pdo, $parentProductId ?: $productId, $productId);
-                if ($val['valid'] && $val['is_eligible']) {
-                    $discountPercent = (int)$val['discount_percent'];
-                    $discountAmount = (int)$val['discount_amount'];
-                    $pairingParentId = $parentProductId ?: $productId;
-                }
-            }
-
-            // Check if identical item with same customizations and discount already exists in this cart
-            $existingStmt = $pdo->prepare("SELECT id, quantity FROM cart_items 
-                                           WHERE cart_id = ? AND product_id = ? 
-                                             AND (customization_summary = ? OR (customization_summary IS NULL AND ? IS NULL))
-                                             AND discount_amount = ?");
-            $existingStmt->execute([$cartId, $productId, $summaryStr, $summaryStr, $discountAmount]);
-            $existing = $existingStmt->fetch();
-
-            if ($existing) {
-                $newQty = min((int)$prod['stock'], $existing['quantity'] + $qty);
-                $upd = $pdo->prepare("UPDATE cart_items SET quantity = ? WHERE id = ?");
-                $upd->execute([$newQty, $existing['id']]);
+        if (addSingleProductToCart($pdo, $cartId, $productId, $qty, is_array($customSelections) ? $customSelections : [])) {
+            // Re-evaluate strict cart bundles (discount applies ONLY if BOTH paired items are now in cart)
+            $bundleEval = revalidateCartPairingDiscounts($pdo, $cartId);
+            if ($bundleEval['total_bundle_discount'] > 0) {
+                setFlash('success', isJapanese()
+                    ? '商品をカートに追加しました！ペアリングセット割引が自動適用されています。'
+                    : 'Added to your cart! Pairing bundle discount is active.');
             } else {
-                $ins = $pdo->prepare("INSERT INTO cart_items (cart_id, product_id, quantity, customization_summary, customization_price, pairing_product_id, discount_percent, discount_amount, created_at) 
-                                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-                $ins->execute([$cartId, $productId, min($qty, (int)$prod['stock']), $summaryStr, $extraPricePerUnit, $pairingParentId, $discountPercent, $discountAmount]);
+                setFlash('success', isJapanese() ? '商品をカートに追加しました。' : 'Added item to your cart!');
             }
+        } else {
+            setFlash('warning', isJapanese() ? '現在この商品は在庫切れのため追加できません。' : 'This product is currently out of stock.');
+        }
+        header("Location: cart.php");
+        exit;
+    }
 
-            if ($discountAmount > 0) {
-                setFlash('success', isJapanese() ? 'ペアリング特別割引が適用された商品をカートに追加しました！' : 'Added recommended pairing with special discount to your cart!');
+    if ($action === 'add_bundle') {
+        $mainId = (int)($_POST['product_id'] ?? 0);
+        $pairedId = (int)($_POST['paired_product_id'] ?? 0);
+
+        $addedMain = ($mainId > 0) ? addSingleProductToCart($pdo, $cartId, $mainId, 1, []) : false;
+        $addedPaired = ($pairedId > 0 && $pairedId !== $mainId) ? addSingleProductToCart($pdo, $cartId, $pairedId, 1, []) : false;
+
+        $bundleEval = revalidateCartPairingDiscounts($pdo, $cartId);
+
+        if ($addedMain && $addedPaired) {
+            if ($bundleEval['total_bundle_discount'] > 0) {
+                setFlash('success', isJapanese()
+                    ? 'ケーキとドリンクのペアリングセットをカートに追加しました！セット割引が自動適用されました。'
+                    : 'Added both paired items to your cart! Bundle discount applied automatically.');
             } else {
-                setFlash('success', isJapanese() ? '商品をカートに追加しました。' : 'Added dessert to your cart!');
+                setFlash('success', isJapanese()
+                    ? '2商品をカートに追加しました。'
+                    : 'Added both items to your cart.');
             }
+        } elseif ($addedMain || $addedPaired) {
+            setFlash('warning', isJapanese()
+                ? '一部の商品が在庫切れのため、在庫のある商品のみカートに追加しました。'
+                : 'One item in the pairing was out of stock; only the available item was added.');
+        } else {
+            setFlash('warning', isJapanese()
+                ? '選択された商品は現在在庫切れのため追加できません。'
+                : 'These items are currently unavailable.');
         }
         header("Location: cart.php");
         exit;
@@ -103,6 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                               SET ci.quantity = LEAST(?, p.stock) 
                               WHERE ci.id = ? AND ci.cart_id = ?");
         $upd->execute([$newQty, $itemId, $cartId]);
+        revalidateCartPairingDiscounts($pdo, $cartId);
         header("Location: cart.php");
         exit;
     }
@@ -111,41 +149,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $itemId = (int)($_POST['item_id'] ?? 0);
         $del = $pdo->prepare("DELETE FROM cart_items WHERE id = ? AND cart_id = ?");
         $del->execute([$itemId, $cartId]);
+        // Automatically clears bundle discount if either paired product was removed
+        revalidateCartPairingDiscounts($pdo, $cartId);
         setFlash('info', isJapanese() ? '商品をカートから削除しました。' : 'Item removed from your cart.');
         header("Location: cart.php");
         exit;
     }
 }
 
-// Revalidate all paired discounts in cart against live inventory before rendering
-revalidateCartPairingDiscounts($pdo, $cartId);
-
-// Fetch all cart items with product details and paired parent details
-$cartItemsStmt = $pdo->prepare("SELECT ci.*, p.name_en, p.name_ja, p.price, p.image, p.stock, p.availability, 
-                                       c.name_en AS category_name_en, c.name_ja AS category_name_ja,
-                                       parent_p.name_en AS parent_name_en, parent_p.name_ja AS parent_name_ja
-                                FROM cart_items ci 
-                                JOIN products p ON ci.product_id = p.id 
-                                JOIN categories c ON p.category_id = c.id 
-                                LEFT JOIN products parent_p ON ci.pairing_product_id = parent_p.id
-                                WHERE ci.cart_id = ? 
-                                ORDER BY ci.id DESC");
-$cartItemsStmt->execute([$cartId]);
-$items = $cartItemsStmt->fetchAll();
-
-// Calculate subtotal, pairing discount savings, customization total, and service fee
-$productSubtotal = 0;
-$pairingDiscountTotal = 0;
-$customizationTotal = 0;
-
-foreach ($items as $item) {
-    $qty = (int)$item['quantity'];
-    $productSubtotal += ((int)$item['price'] * $qty);
-    $pairingDiscountTotal += ((int)($item['discount_amount'] ?? 0) * $qty);
-    $customizationTotal += ((int)$item['customization_price'] * $qty);
-}
-
-$effectiveProductSubtotal = max(0, $productSubtotal - $pairingDiscountTotal);
+// Compute all cart items & totals from the single shared checkout/pricing engine
+$totals = calculateCartTotals($pdo, $cartId);
+$items = $totals['items'];
+$productSubtotal = $totals['eligible_product_subtotal'];
+$individualSaleSavings = $totals['individual_sale_savings'];
+$pairingDiscountTotal = $totals['pairing_discount_total'];
+$appliedBundles = $totals['applied_bundles'];
+$customizationTotal = $totals['customization_total'];
+$effectiveProductSubtotal = $totals['effective_product_subtotal'];
 $grandTotal = $effectiveProductSubtotal + $customizationTotal;
 
 $pageTitle = __('cart_title', 'Shopping Cart');
@@ -162,7 +182,6 @@ require_once __DIR__ . '/../includes/header.php';
 
     <?php if (empty($items)): ?>
         <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:60px 20px; text-align:center; box-shadow:var(--shadow-sm);">
-            <div style="font-size:3.5rem; margin-bottom:16px;">🧁</div>
             <h2><?= e(__('cart_empty', 'Your dessert cart is empty.')); ?></h2>
             <p style="color:var(--color-secondary-text); margin:12px 0 24px 0;">
                 <?= isJapanese() ? '職人が丹精込めて作ったできたてスイーツをぜひご覧ください。' : 'Discover artisanal Japanese confections fresh from our Tokyo boutique.'; ?>
@@ -170,6 +189,25 @@ require_once __DIR__ . '/../includes/header.php';
             <a href="category.php" class="btn btn-primary btn-lg"><?= e(__('cart_empty_cta', 'Discover delicious treats now')); ?> &rarr;</a>
         </div>
     <?php else: ?>
+        <?php if (!empty($appliedBundles)): ?>
+            <div class="alert alert-success" style="margin-bottom:20px; flex-direction:column; align-items:flex-start; gap:4px;">
+                <div>
+                    <strong><?= isJapanese() ? 'ペアリングセット割引が適用中！' : 'Pairing Bundle Discount Active!'; ?></strong>
+                    (-<?= formatPrice($pairingDiscountTotal); ?>)
+                </div>
+                <div style="font-size:0.84rem;">
+                    <?php foreach ($appliedBundles as $ab): ?>
+                        <div>
+                            • <?= e(isJapanese() ? $ab['cake_name_ja'] : $ab['cake_name_en']); ?>
+                            + <?= e(isJapanese() ? $ab['drink_name_ja'] : $ab['drink_name_en']); ?>
+                            <?php if ((int)$ab['sets'] > 1): ?>&times; <?= (int)$ab['sets']; ?><?php endif; ?>
+                            &mdash; <strong>-<?= formatPrice($ab['total_discount']); ?></strong>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="cart-layout">
             <!-- Items Table -->
             <div class="cart-table-wrapper">
@@ -185,11 +223,11 @@ require_once __DIR__ . '/../includes/header.php';
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($items as $item): 
-                            $unitDisc = (int)($item['discount_amount'] ?? 0);
-                            $unitFinalBase = max(0, (int)$item['price'] - $unitDisc);
-                            $unitTotal = $unitFinalBase + (int)$item['customization_price'];
-                            $lineSubtotal = $unitTotal * (int)$item['quantity'];
+                        <?php foreach ($items as $item):
+                            $isOnSale = !empty($item['is_on_sale']);
+                            $bundleDisc = (int)($item['bundle_discount_total'] ?? 0);
+                            $bundleQty = (int)($item['bundle_matched_qty'] ?? 0);
+                            $lineSubtotal = (int)$item['line_subtotal'];
                         ?>
                             <tr>
                                 <td>
@@ -199,12 +237,19 @@ require_once __DIR__ . '/../includes/header.php';
                                             <div class="cart-item-title">
                                                 <a href="product.php?id=<?= $item['product_id']; ?>"><?= e(getLocalized($item, 'name')); ?></a>
                                             </div>
-                                            <?php if (!empty($item['pairing_product_id'])): ?>
+                                            <?php if ($isOnSale): ?>
+                                                <div style="margin-top:4px;">
+                                                    <span class="badge badge-discount" style="font-size:0.7rem; padding:2px 7px;">
+                                                        <?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?> -<?= (int)$item['sale_discount_percent']; ?>%
+                                                    </span>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if ($bundleDisc > 0): ?>
                                                 <div style="margin-top:4px;">
                                                     <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.72rem; padding:2px 8px; font-weight:700;">
-                                                        🌸 <?= e(__('pairing_section_badge', 'PERFECT PAIRING')); ?>
-                                                        <?php if (!empty($item['parent_name_en'])): ?>
-                                                            (<?= isJapanese() ? e($item['parent_name_ja']) . 'とセット' : 'with ' . e($item['parent_name_en']); ?>)
+                                                        <?= e(__('pairing_discount_applied', 'Bundle discount applied')); ?>
+                                                        <?php if (!empty($item['bundle_partner_name_en'])): ?>
+                                                            (<?= isJapanese() ? e($item['bundle_partner_name_ja']) . 'とセット' : 'with ' . e($item['bundle_partner_name_en']); ?>)
                                                         <?php endif; ?>
                                                     </span>
                                                 </div>
@@ -218,18 +263,23 @@ require_once __DIR__ . '/../includes/header.php';
                                     </div>
                                 </td>
                                 <td>
-                                    <?php if ($unitDisc > 0): ?>
+                                    <?php if ($isOnSale): ?>
                                         <div style="font-size:0.8rem; text-decoration:line-through; color:var(--color-secondary-text);">
-                                            <?= formatPrice($item['price']); ?>
+                                            <?= formatPrice($item['original_unit_price']); ?>
                                         </div>
                                         <div style="font-weight:700; color:#D6336C; font-size:1.05rem;">
-                                            <?= formatPrice($unitFinalBase); ?>
-                                        </div>
-                                        <div style="font-size:0.75rem; color:#2E7D32; font-weight:600;">
-                                            -<?= formatPrice($unitDisc); ?> (<?= (int)$item['discount_percent']; ?>% OFF)
+                                            <?= formatPrice($item['selling_unit_price']); ?>
                                         </div>
                                     <?php else: ?>
-                                        <div><?= formatPrice($item['price']); ?></div>
+                                        <div><?= formatPrice($item['selling_unit_price']); ?></div>
+                                    <?php endif; ?>
+                                    <?php if ($bundleDisc > 0): ?>
+                                        <div style="font-size:0.75rem; color:#2E7D32; font-weight:600;">
+                                            <?= isJapanese() ? 'セット割' : 'Bundle'; ?> -<?= formatPrice($bundleDisc); ?>
+                                            <?php if ($bundleQty < (int)$item['quantity']): ?>
+                                                (<?= $bundleQty; ?>/<?= (int)$item['quantity']; ?>)
+                                            <?php endif; ?>
+                                        </div>
                                     <?php endif; ?>
                                     <?php if ($item['customization_price'] > 0): ?>
                                         <div style="font-size:0.8rem; color:var(--color-deep-plum);">+<?= formatPrice($item['customization_price']); ?> (opt)</div>
@@ -265,7 +315,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="cart-table-footer">
                     <a href="category.php" class="btn btn-secondary btn-sm">&larr; <?= e(__('continue_shopping', 'Continue Shopping')); ?></a>
                     <div class="cart-delivery-tip">
-                        🌸 <?= e(__('free_delivery_tip', 'Distance tiers: 0-3km: ¥300 | 3-5km: ¥500 | 5-10km: ¥800')); ?>
+                        <?= e(__('free_delivery_tip', 'Distance tiers: 0-3km: ¥300 | 3-5km: ¥500 | 5-10km: ¥800')); ?>
                     </div>
                 </div>
             </div>
@@ -279,9 +329,16 @@ require_once __DIR__ . '/../includes/header.php';
                     <span><?= formatPrice($productSubtotal); ?></span>
                 </div>
 
+                <?php if ($individualSaleSavings > 0): ?>
+                    <div class="summary-row" style="color:var(--color-btn-primary); font-size:0.84rem; font-weight:600;">
+                        <span><?= isJapanese() ? '特別セール適用済みお得額' : 'Special Offer Savings Included'; ?>:</span>
+                        <span>-<?= formatPrice($individualSaleSavings); ?></span>
+                    </div>
+                <?php endif; ?>
+
                 <?php if ($pairingDiscountTotal > 0): ?>
                     <div class="summary-row" style="color:#2E7D32; font-weight:600;">
-                        <span>🌸 <?= e(__('pairing_cart_discount_label', 'Pairing Discount')); ?>:</span>
+                        <span><?= e(__('pairing_cart_discount_label', 'Pairing Bundle Discount')); ?>:</span>
                         <span>-<?= formatPrice($pairingDiscountTotal); ?></span>
                     </div>
                 <?php endif; ?>
@@ -309,7 +366,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <?php if ($productSubtotal >= MINIGAME_MIN_SUBTOTAL): ?>
                     <div class="cart-minigame-banner is-eligible">
                         <div class="cart-mg-header">
-                            <span>🎮 <strong><?= e(__('minigame_qualified_msg', 'Your order qualifies for the mini-game!')); ?></strong></span>
+                            <span><strong><?= e(__('minigame_qualified_msg', 'Your order qualifies for the mini-game!')); ?></strong></span>
                         </div>
                         <div class="cart-mg-progress"><div class="cart-mg-progress-fill" style="width:100%;"></div></div>
                         <p class="cart-mg-desc"><?= e(__('cart_minigame_eligible_hint', 'Play Sweet Run during checkout for a chance to earn a ¥200 discount.')); ?></p>
@@ -317,7 +374,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <?php else: ?>
                     <div class="cart-minigame-banner is-pending">
                         <div class="cart-mg-header">
-                            <span>🎮 <?= e(sprintf(__('cart_minigame_need_more_hint', 'Add %s more in products to unlock the Sweet Run Mini-Game for a ¥200 discount!'), formatPrice(MINIGAME_MIN_SUBTOTAL - $productSubtotal))); ?></span>
+                            <span><?= e(sprintf(__('cart_minigame_need_more_hint', 'Add %s more in products to unlock the Sweet Run Mini-Game for a ¥200 discount!'), formatPrice(MINIGAME_MIN_SUBTOTAL - $productSubtotal))); ?></span>
                         </div>
                         <div class="cart-mg-progress"><div class="cart-mg-progress-fill" style="width:<?= $eligPct; ?>%;"></div></div>
                         <div class="cart-mg-note"><?= e(__('cart_subtotal_note', 'Only product prices × quantities count toward the ¥3,000 mini-game minimum.')); ?></div>

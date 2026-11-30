@@ -37,7 +37,7 @@ $reviews = $pdo->query("SELECT r.*, p.name_en AS product_name, u.name AS user_na
 
 <div class="admin-card">
     <div style="margin-bottom:20px;">
-        <h2 style="font-size:1.4rem;">💬 Customer Reviews & Testimonials (<?= count($reviews); ?>)</h2>
+        <h2 style="font-size:1.4rem;">Customer Reviews & Testimonials (<?= count($reviews); ?>)</h2>
         <p style="font-size:0.85rem; color:var(--color-secondary-text);">Moderate customer reviews on dessert products.</p>
     </div>
 

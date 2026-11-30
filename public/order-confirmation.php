@@ -94,7 +94,7 @@ require_once __DIR__ . '/../includes/header.php';
             <span><?= renderOrderStatusBadge($order['status']); ?></span>
             <?php if ($gameDiscountTotal > 0): ?>
                 <span>&bull;</span>
-                <span class="badge" style="background:#EDF9EA; color:#265B1D; border:1px solid #B8E4AE;">🎮 <?= e(__('order_minigame_discount_badge', 'Sweet Run -¥200')); ?></span>
+                <span class="badge" style="background:#EDF9EA; color:#265B1D; border:1px solid #B8E4AE;"><?= e(__('order_minigame_discount_badge', 'Sweet Run -¥200')); ?></span>
             <?php endif; ?>
         </div>
     </div>
@@ -102,17 +102,12 @@ require_once __DIR__ . '/../includes/header.php';
     <!-- Receipt Details Card -->
     <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:30px; box-shadow:var(--shadow-sm); margin-bottom:30px;">
         <h3 style="font-size:1.3rem; margin-bottom:20px; padding-bottom:10px; border-bottom:1px solid var(--color-border);">
-            🧾 <?= isJapanese() ? 'ご注文明細' : 'Order Receipt'; ?>
+            <?= isJapanese() ? 'ご注文明細' : 'Order Receipt'; ?>
         </h3>
 
         <!-- Fulfillment & Customer Info Grid -->
         <?php
             $fType = $order['fulfillment_type'];
-            $fIcon = match($fType) {
-                'dine_in' => '🍰 ',
-                'delivery' => '🚚 ',
-                default => '🏬 ',
-            };
             $fHeading = match($fType) {
                 'dine_in' => __('dine_in_details', 'Dine-in Details'),
                 'delivery' => __('delivery_details', 'Delivery Details'),
@@ -122,7 +117,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="form-row" style="margin-bottom:24px; font-size:0.94rem;">
             <div>
                 <h4 style="font-size:1rem; color:var(--color-deep-plum); margin-bottom:8px;">
-                    <?= $fIcon . e($fHeading); ?>
+                    <?= e($fHeading); ?>
                 </h4>
                 <p><strong><?= e(__('fulfillment_type', 'Method')); ?>:</strong> <?= e(formatFulfillmentLabel($fType)); ?></p>
                 <?php if ($fType === 'pickup'): ?>
@@ -144,7 +139,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <div>
-                <h4 style="font-size:1rem; color:var(--color-deep-plum); margin-bottom:8px;">👤 <?= e(__('customer_info', 'Customer Information')); ?></h4>
+                <h4 style="font-size:1rem; color:var(--color-deep-plum); margin-bottom:8px;"><?= e(__('customer_info', 'Customer Information')); ?></h4>
                 <p><strong><?= e(__('full_name', 'Name')); ?>:</strong> <?= e($order['customer_name']); ?></p>
                 <p><strong><?= e(__('email_address', 'Email')); ?>:</strong> <?= e($order['customer_email']); ?></p>
                 <p><strong><?= e(__('phone_number', 'Phone')); ?>:</strong> <?= e($order['customer_phone']); ?></p>
@@ -180,13 +175,20 @@ require_once __DIR__ . '/../includes/header.php';
                     $displayName = isJapanese()
                         ? (!empty($item['prod_name_ja']) ? $item['prod_name_ja'] : $item['product_name'])
                         : (!empty($item['prod_name_en']) ? $item['prod_name_en'] : $item['product_name']);
+                    $hadSalePrice = !empty($item['original_price']) && (int)$item['original_price'] > (int)$item['price'];
+                    $hadBundleDisc = !empty($item['discount_amount']) && (int)$item['discount_amount'] > 0;
                 ?>
                     <tr>
                         <td>
                             <strong><?= e($displayName); ?></strong>
-                            <?php if (!empty($item['discount_amount']) && (int)$item['discount_amount'] > 0): ?>
+                            <?php if ($hadSalePrice): ?>
+                                <span class="badge badge-discount" style="font-size:0.68rem; padding:1px 6px; margin-left:4px;">
+                                    <?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?>
+                                </span>
+                            <?php endif; ?>
+                            <?php if ($hadBundleDisc): ?>
                                 <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.7rem; padding:1px 6px; margin-left:4px;">
-                                    🌸 <?= e(__('pairing_discount_applied', 'Pairing discount applied')); ?> (-<?= formatPrice($item['discount_amount']); ?>)
+                                    <?= e(__('pairing_discount_applied', 'Bundle discount applied')); ?> (-<?= formatPrice($item['discount_amount']); ?>)
                                 </span>
                             <?php endif; ?>
                             <?php if (!empty($item['customization_summary'])): ?>
@@ -197,7 +199,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </td>
                         <td style="text-align:center;"><?= (int)$item['quantity']; ?></td>
                         <td style="text-align:right;">
-                            <?php if (!empty($item['discount_amount']) && (int)$item['discount_amount'] > 0 && !empty($item['original_price'])): ?>
+                            <?php if ($hadSalePrice): ?>
                                 <span style="text-decoration:line-through; font-size:0.8rem; color:var(--color-secondary-text); margin-right:4px;">
                                     <?= formatPrice($item['original_price']); ?>
                                 </span>
@@ -226,13 +228,13 @@ require_once __DIR__ . '/../includes/header.php';
             <?php endif; ?>
             <?php if ($pairingDiscountTotal > 0): ?>
                 <div class="summary-row" style="color:#2E7D32; font-weight:600;">
-                    <span>🌸 <?= e(__('checkout_other_promotions', 'Pairing Promotions')); ?>:</span>
+                    <span><?= e(__('checkout_other_promotions', 'Pairing Promotions')); ?>:</span>
                     <span>-<?= formatPrice($pairingDiscountTotal); ?></span>
                 </div>
             <?php endif; ?>
             <?php if ($gameDiscountTotal > 0): ?>
                 <div class="summary-row" style="color:#2E7D32; font-weight:700;">
-                    <span>🎮 <?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?>:</span>
+                    <span><?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?>:</span>
                     <span>-<?= formatPrice($gameDiscountTotal); ?></span>
                 </div>
             <?php endif; ?>

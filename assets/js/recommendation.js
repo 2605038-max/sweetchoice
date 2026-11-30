@@ -112,10 +112,10 @@ function initRecommendation() {
         resultSection.classList.add('ai-result-card-wrapper-animate');
         hasRevealed = true;
 
-        // Show loading state with elegant spinner
+        // Show loading state with clean minimal spinner
         resultContainer.innerHTML = `
             <div class="ai-prompt-placeholder">
-                <div class="ai-loading-spinner">✨</div>
+                <div class="ai-loading-spinner" aria-hidden="true"></div>
                 <p><strong>${escapeHtml(i18n.loading)}</strong></p>
             </div>
         `;
@@ -138,10 +138,9 @@ function initRecommendation() {
                 } else {
                     resultContainer.innerHTML = `
                         <div class="ai-prompt-placeholder">
-                            <div class="ai-placeholder-icon">🍃</div>
                             <p>${escapeHtml(i18n.noMatch)}</p>
                             <button type="button" class="btn btn-secondary btn-sm" style="margin-top:14px;" onclick="document.getElementById('ai-selection-card').scrollIntoView({behavior:'smooth',block:'center'})">
-                                ↺ ${escapeHtml(i18n.chooseAgain)}
+                                ${escapeHtml(i18n.chooseAgain)}
                             </button>
                         </div>
                     `;
@@ -151,10 +150,9 @@ function initRecommendation() {
                 console.error("AI Sommelier Error:", err);
                 resultContainer.innerHTML = `
                     <div class="ai-prompt-placeholder">
-                        <div class="ai-placeholder-icon">⚠️</div>
                         <p>Could not retrieve recommendation at this time. Please try again.</p>
                         <button type="button" class="btn btn-secondary btn-sm" style="margin-top:14px;" onclick="document.getElementById('ai-find-btn').click()">
-                            ↺ Try Again
+                            Try Again
                         </button>
                     </div>
                 `;
@@ -184,7 +182,9 @@ function initRecommendation() {
                         <h4 class="ai-result-name">
                             <a href="product.php?id=${item.id}" style="color:inherit; text-decoration:none;">${escapeHtml(item.name)}</a>
                         </h4>
-                        <div class="ai-result-price">${formatPrice(item.price)}</div>
+                        <div class="ai-result-price">
+                            ${item.is_on_sale ? `<span class="price-original" style="margin-right:6px;">${formatPrice(item.original_price)}</span><span class="price-discounted">${formatPrice(item.price)}</span> <span class="badge badge-discount" style="font-size:0.7rem; margin-left:4px;">-${item.sale_discount_percent}% OFF</span>` : formatPrice(item.price)}
+                        </div>
                         <div class="ai-result-reason">
                             "${escapeHtml(item.recommendation_reason)}"
                         </div>

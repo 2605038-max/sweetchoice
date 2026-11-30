@@ -156,7 +156,7 @@ $allUsers = $pdo->query("SELECT u.*, (SELECT COUNT(*) FROM orders o WHERE o.user
     <div class="admin-card">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
             <div>
-                <h2 style="font-size:1.4rem;">👥 User Directory (<?= count($allUsers); ?>)</h2>
+                <h2 style="font-size:1.4rem;">User Directory (<?= count($allUsers); ?>)</h2>
                 <p style="font-size:0.85rem; color:var(--color-secondary-text);">Manage registered customers and staff portal access.</p>
             </div>
             <a href="users.php?action=new" class="btn btn-primary">+ Add New User</a>

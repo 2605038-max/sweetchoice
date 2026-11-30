@@ -287,7 +287,7 @@ $shopHoursDisplay = getShopSetting($pdo, 'business_hours_display', 'Mon - Sun: 1
 
     <!-- 5. Payment Methods Management -->
     <div class="admin-card">
-        <h3 style="font-size:1.2rem; margin-bottom:14px;">💳 Payment Methods</h3>
+        <h3 style="font-size:1.2rem; margin-bottom:14px;">Payment Methods</h3>
         <p style="font-size:0.85rem; color:var(--color-secondary-text); margin-bottom:14px;">Toggle customer checkout payment methods.</p>
 
         <form action="settings.php" method="POST">

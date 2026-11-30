@@ -22,12 +22,16 @@ try {
     $isJa = isJapanese();
 
     foreach ($recommendations as $item) {
+        $pricing = getProductPricing($item);
         $output[] = [
             'id' => (int)$item['id'],
             'name' => getLocalized($item, 'name'),
             'category_name' => getLocalized($item, 'category_name'),
             'description' => getLocalized($item, 'description'),
-            'price' => (int)$item['price'],
+            'price' => $pricing['current_price'],
+            'original_price' => $pricing['original_price'],
+            'is_on_sale' => $pricing['is_on_sale'],
+            'sale_discount_percent' => $pricing['sale_discount_percent'],
             'image' => $item['image'],
             'availability' => $item['availability'],
             'stock' => (int)$item['stock'],
