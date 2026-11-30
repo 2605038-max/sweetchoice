@@ -21,10 +21,33 @@ function initRecommendation() {
         soldOut: aiSection.dataset.langSoldOut || 'Sold Out',
         loading: aiSection.dataset.langLoading || 'Analyzing flavor profiles & pairing desserts...',
         chooseAgain: aiSection.dataset.langChooseAgain || 'Choose Again',
+        bestMatch: aiSection.dataset.langBestMatch || '★ Best Match',
+        closeMatch: aiSection.dataset.langCloseMatch || '✦ Close Match',
+        closeMatchNotice: aiSection.dataset.langCloseMatchNotice || 'No dessert matched both tags exactly, so here are our closest matches based on your selection.',
+        showAll: aiSection.dataset.langShowAll || 'Show All Recommendations',
         noMatch: aiSection.dataset.langNoMatch || 'No desserts found matching this pairing. Try another mood or flavor!'
     };
 
-    // Determine initial active mood & taste
+    // Determine initial active mood & taste (pre-select from URL if returning from Your Sweet Matches)
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlMood = urlParams.get('mood');
+    const urlTaste = urlParams.get('taste');
+
+    if (urlMood) {
+        const matchedMoodPill = Array.from(moodPills).find(p => p.getAttribute('data-mood') === urlMood);
+        if (matchedMoodPill) {
+            moodPills.forEach(p => p.classList.remove('active'));
+            matchedMoodPill.classList.add('active');
+        }
+    }
+    if (urlTaste) {
+        const matchedTastePill = Array.from(tastePills).find(p => p.getAttribute('data-taste') === urlTaste);
+        if (matchedTastePill) {
+            tastePills.forEach(p => p.classList.remove('active'));
+            matchedTastePill.classList.add('active');
+        }
+    }
+
     let selectedMood = 'happy';
     let selectedTaste = 'cake';
 
@@ -123,8 +146,10 @@ function initRecommendation() {
         // Smooth scroll to the recommendation result
         resultSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-        // Fetch recommendations from API
-        const apiUrl = `api/recommend.php?mood=${encodeURIComponent(selectedMood)}&taste=${encodeURIComponent(selectedTaste)}`;
+        // Fetch recommendations from API (remember the exact query so "Show All" reuses it)
+        const queryMood = selectedMood;
+        const queryTaste = selectedTaste;
+        const apiUrl = `api/recommend.php?mood=${encodeURIComponent(queryMood)}&taste=${encodeURIComponent(queryTaste)}`;
         fetch(apiUrl)
             .then(res => {
                 if (!res.ok) {
@@ -134,7 +159,11 @@ function initRecommendation() {
             })
             .then(data => {
                 if (data.success && data.recommendations && data.recommendations.length > 0) {
-                    renderRecommendations(data.recommendations);
+                    renderRecommendations(data.recommendations, !!data.is_close_match, {
+                        mood: queryMood,
+                        taste: queryTaste,
+                        totalCount: parseInt(data.total_count, 10) || data.recommendations.length
+                    });
                 } else {
                     resultContainer.innerHTML = `
                         <div class="ai-prompt-placeholder">
@@ -161,10 +190,50 @@ function initRecommendation() {
             });
     }
 
-    function renderRecommendations(items) {
+    function renderRecommendations(items, isCloseMatch = false, query = {}) {
         resultContainer.innerHTML = '';
+        const shownIds = new Set();
+
+        if (isCloseMatch) {
+            const notice = document.createElement('div');
+            notice.style.cssText = 'grid-column: 1 / -1; background:#FFF8F0; border:1px solid #EED9C4; color:#7A5438; border-radius:10px; padding:10px 14px; font-size:0.86rem; margin-bottom:4px;';
+            notice.textContent = i18n.closeMatchNotice;
+            resultContainer.appendChild(notice);
+        }
 
         items.forEach((item, index) => {
+            const itemId = parseInt(item.id, 10);
+            if (shownIds.has(itemId)) return;
+            shownIds.add(itemId);
+            resultContainer.appendChild(buildResultCard(item, index, isCloseMatch));
+        });
+
+        // Bottom action row: "Show All Recommendations" link to Your Sweet Matches page + "Choose Again"
+        const bottomAction = document.createElement('div');
+        bottomAction.classList.add('ai-bottom-actions');
+
+        const totalCount = parseInt(query.totalCount, 10) || shownIds.size;
+        if (query.mood && query.taste && totalCount > shownIds.size) {
+            const showAllLink = document.createElement('a');
+            showAllLink.href = `recommendations.php?mood=${encodeURIComponent(query.mood)}&taste=${encodeURIComponent(query.taste)}`;
+            showAllLink.className = 'btn btn-primary ai-show-all-btn';
+            showAllLink.textContent = i18n.showAll;
+            bottomAction.appendChild(showAllLink);
+        }
+
+        const chooseAgain = document.createElement('button');
+        chooseAgain.type = 'button';
+        chooseAgain.className = 'btn btn-secondary btn-sm ai-choose-again-bottom';
+        chooseAgain.textContent = '↺ ' + i18n.chooseAgain;
+        chooseAgain.addEventListener('click', () => {
+            scrollToSelectionForm();
+        });
+        bottomAction.appendChild(chooseAgain);
+
+        resultContainer.appendChild(bottomAction);
+    }
+
+    function buildResultCard(item, index, isCloseMatch) {
             const card = document.createElement('div');
             card.classList.add('ai-result-card');
             if (index === 0) {
@@ -172,6 +241,13 @@ function initRecommendation() {
             }
 
             const isSoldOut = item.availability === 'sold_out';
+            const itemIsClose = isCloseMatch || item.match_type === 'close';
+            let matchBadgeHtml = '';
+            if (itemIsClose) {
+                matchBadgeHtml = `<span class="badge" style="background:#FFF3E6; color:#8A562E; font-weight:700;">${escapeHtml(i18n.closeMatch)}</span>`;
+            } else if (index === 0) {
+                matchBadgeHtml = `<span class="badge" style="background:#FFF0F2; color:var(--color-deep-plum); font-weight:700;">${escapeHtml(i18n.bestMatch)}</span>`;
+            }
 
             card.innerHTML = `
                 <img src="../uploads/products/${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" class="ai-result-img" onerror="this.src='../assets/images/logo_banner.jpg'">
@@ -179,15 +255,13 @@ function initRecommendation() {
                     <div>
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px; gap:8px;">
                             <span class="product-category-tag">${escapeHtml(item.category_name)}</span>
-                            ${index === 0 ? '<span class="badge" style="background:#FFF0F2; color:var(--color-deep-plum); font-weight:700;">★ Best Match</span>' : ''}
+                            ${matchBadgeHtml}
                         </div>
                         <h4 class="ai-result-name">
                             <a href="product.php?id=${item.id}" style="color:inherit; text-decoration:none;">${escapeHtml(item.name)}</a>
                         </h4>
                         <div class="ai-result-price">${formatPrice(item.price)}</div>
-                        <div class="ai-result-reason">
-                            "${escapeHtml(item.recommendation_reason)}"
-                        </div>
+                        ${item.description ? `<div class="ai-result-reason">${escapeHtml(item.description)}</div>` : ''}
                     </div>
                     <div class="ai-result-actions">
                         <a href="product.php?id=${item.id}" class="btn btn-secondary btn-sm">${escapeHtml(i18n.viewDetails)}</a>
@@ -202,21 +276,7 @@ function initRecommendation() {
                     </div>
                 </div>
             `;
-            resultContainer.appendChild(card);
-        });
-
-        // Add a bottom "Choose Again" action row
-        const bottomAction = document.createElement('div');
-        bottomAction.classList.add('ai-bottom-actions');
-        bottomAction.innerHTML = `
-            <button type="button" class="btn btn-secondary btn-sm ai-choose-again-bottom">
-                ↺ ${escapeHtml(i18n.chooseAgain)}
-            </button>
-        `;
-        bottomAction.querySelector('.ai-choose-again-bottom').addEventListener('click', () => {
-            scrollToSelectionForm();
-        });
-        resultContainer.appendChild(bottomAction);
+            return card;
     }
 
     function escapeHtml(str) {

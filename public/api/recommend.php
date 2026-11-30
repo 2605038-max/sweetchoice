@@ -1,7 +1,7 @@
 <?php
 /**
  * Sweet Choice - AI Recommendation API Endpoint
- * Returns JSON recommended desserts based on mood and taste query parameters.
+ * Returns JSON recommended desserts based on feeling (mood) and flavor (taste) tag slugs.
  */
 
 header('Content-Type: application/json; charset=utf-8');
@@ -15,15 +15,28 @@ $pdo = getDB();
 
 $mood = trim($_GET['mood'] ?? 'happy');
 $taste = trim($_GET['taste'] ?? 'cake');
+// scope=all returns the complete ranked list of related products (Show All Recommendations)
+$scope = (($_GET['scope'] ?? '') === 'all') ? 'all' : 'top';
 
 try {
-    $recommendations = getAIDessertRecommendations($pdo, $mood, $taste, 3);
+    $allRecommendations = getAllAIDessertRecommendations($pdo, $mood, $taste);
+    $recommendations = ($scope === 'all')
+        ? $allRecommendations
+        : getAIDessertRecommendations($pdo, $mood, $taste, 3);
     $output = [];
-    $isJa = isJapanese();
+    $seenIds = [];
+    // Close-match notice applies only when no product matched both tags (exact matches always rank first)
+    $isCloseMatch = !empty($recommendations) && (($recommendations[0]['match_type'] ?? 'exact') !== 'exact');
 
     foreach ($recommendations as $item) {
+        $itemId = (int)$item['id'];
+        if (isset($seenIds[$itemId])) {
+            continue;
+        }
+        $seenIds[$itemId] = true;
+        $matchType = $item['match_type'] ?? 'exact';
         $output[] = [
-            'id' => (int)$item['id'],
+            'id' => $itemId,
             'name' => getLocalized($item, 'name'),
             'category_name' => getLocalized($item, 'category_name'),
             'description' => getLocalized($item, 'description'),
@@ -31,7 +44,7 @@ try {
             'image' => $item['image'],
             'availability' => $item['availability'],
             'stock' => (int)$item['stock'],
-            'recommendation_reason' => $isJa ? $item['recommendation_reason_ja'] : $item['recommendation_reason_en']
+            'match_type' => $matchType
         ];
     }
 
@@ -39,6 +52,9 @@ try {
         'success' => true,
         'mood' => $mood,
         'taste' => $taste,
+        'scope' => $scope,
+        'is_close_match' => $isCloseMatch,
+        'total_count' => count($allRecommendations),
         'recommendations' => $output
     ], JSON_UNESCAPED_UNICODE);
 } catch (Exception $e) {

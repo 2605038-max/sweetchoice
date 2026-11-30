@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $qty = max(1, (int)($_POST['quantity'] ?? 1));
         $customSelections = $_POST['custom'] ?? [];
         $isPairing = !empty($_POST['is_pairing']);
+        $isSpecialOffer = !empty($_POST['is_special_offer']);
         $parentProductId = isset($_POST['parent_product_id']) ? (int)$_POST['parent_product_id'] : null;
 
         // Verify product exists and is available
@@ -52,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $summaryStr = !empty($customSummary) ? implode(' | ', $customSummary) : null;
 
-            // Calculate pairing discount eligibility server-side
+            // Calculate pairing or Smart Special Offer inventory discount eligibility server-side
             $discountPercent = 0;
             $discountAmount = 0;
             $pairingParentId = null;
@@ -63,6 +64,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $discountPercent = (int)$val['discount_percent'];
                     $discountAmount = (int)$val['discount_amount'];
                     $pairingParentId = $parentProductId ?: $productId;
+                }
+            } elseif ($isSpecialOffer) {
+                $settings = getPairingSettings($pdo);
+                $disc = calculateInventoryDiscount((int)$prod['price'], (int)$prod['stock'], $settings);
+                if ($disc['is_eligible']) {
+                    $discountPercent = (int)$disc['discount_percent'];
+                    $discountAmount = (int)$disc['discount_amount'];
                 }
             }
 
@@ -206,6 +214,12 @@ require_once __DIR__ . '/../includes/header.php';
                                                         <?php if (!empty($item['parent_name_en'])): ?>
                                                             (<?= isJapanese() ? e($item['parent_name_ja']) . 'とセット' : 'with ' . e($item['parent_name_en']); ?>)
                                                         <?php endif; ?>
+                                                    </span>
+                                                </div>
+                                            <?php elseif ($unitDisc > 0): ?>
+                                                <div style="margin-top:4px;">
+                                                    <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.72rem; padding:2px 8px; font-weight:700;">
+                                                        ✨ <?= e(__('special_offers_badge', 'Smart Offer')); ?> (-<?= (int)$item['discount_percent']; ?>% OFF)
                                                     </span>
                                                 </div>
                                             <?php endif; ?>

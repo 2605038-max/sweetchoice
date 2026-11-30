@@ -1395,6 +1395,141 @@ body.page-home .hero-slider-section {
   margin-top: 10px;
   padding-top: 18px;
   border-top: 1px dashed var(--color-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-show-all-btn {
+  min-width: 260px;
+  padding: 12px 28px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Dedicated Your Sweet Matches Page */
+.sweet-matches-page {
+  padding: 40px 0 64px;
+  background-color: var(--color-cream-soft);
+  min-height: 70vh;
+}
+
+.sweet-matches-header {
+  max-width: 900px;
+  margin: 0 auto 24px;
+  background: #FFFFFF;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg, 16px);
+  padding: 28px 32px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sweet-matches-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.sweet-matches-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #FFF0F2;
+  color: var(--color-deep-plum);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.sweet-matches-title-block {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.sweet-matches-heading {
+  font-family: var(--font-heading, 'Cormorant Garamond', serif);
+  font-size: 2.2rem;
+  color: var(--color-deep-plum);
+  margin: 8px 0 8px;
+}
+
+.sweet-matches-subtitle {
+  font-size: 0.94rem;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.sweet-matches-prefs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--color-border);
+}
+
+.sweet-matches-pref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #FAF3F2;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 7px 16px;
+}
+
+.pref-chip-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--color-text-secondary);
+}
+
+.pref-chip-value {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-deep-plum);
+}
+
+.sweet-matches-list-card {
+  max-width: 900px;
+  margin: 0 auto;
+  background: #FFFFFF;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg, 16px);
+  padding: 28px 32px;
+  box-shadow: var(--shadow-sm);
+}
+
+.sweet-matches-close-notice {
+  background: #FFF8F0;
+  border: 1px solid #EED9C4;
+  color: #7A5438;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 600px) {
+  .ai-show-all-btn {
+    width: 100%;
+    min-width: 0;
+  }
+  .sweet-matches-header,
+  .sweet-matches-list-card {
+    padding: 20px 16px;
+  }
+  .sweet-matches-heading {
+    font-size: 1.75rem;
+  }
 }
 
 /* ==================================================

@@ -281,7 +281,8 @@ function revalidateCartPairingDiscounts(PDO $pdo, int $cartId): void {
             p.price, p.stock, p.availability
         FROM cart_items ci
         JOIN products p ON ci.product_id = p.id
-        WHERE ci.cart_id = ? AND ci.pairing_product_id IS NOT NULL
+        WHERE ci.cart_id = ?
+          AND (ci.pairing_product_id IS NOT NULL OR ci.discount_percent > 0 OR ci.discount_amount > 0)
     ");
     $stmt->execute([$cartId]);
     $items = $stmt->fetchAll(PDO::FETCH_ASSOC);

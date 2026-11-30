@@ -7,6 +7,7 @@
 
 $adminTitle = 'Manage Desserts';
 require_once __DIR__ . '/header.php';
+require_once __DIR__ . '/../includes/tags.php';
 
 
 $action = $_GET['action'] ?? 'list';
@@ -45,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
         $stock = max(0, (int)($_POST['stock'] ?? 0));
         $availability = in_array($_POST['availability'] ?? '', ['available', 'limited', 'sold_out'], true) ? $_POST['availability'] : 'available';
         $isPopular = !empty($_POST['is_popular']) ? 1 : 0;
+        $selectedTagIdsPost = isset($_POST['tag_ids']) && is_array($_POST['tag_ids']) ? $_POST['tag_ids'] : [];
         $tags = trim($_POST['tags'] ?? '');
         $slug = trim($_POST['slug'] ?? '');
 
@@ -95,6 +97,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
                     $upd->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $imageFilename, $stock, $availability, $isPopular, $tags, $productId]);
                     setFlash('success', "Dessert '{$nameEn}' updated successfully!");
                 }
+
+                // Sync product_tags pivot table (also keeps legacy products.tags synced)
+                syncProductTags($pdo, $productId, $selectedTagIdsPost);
 
 
             // Save Ingredients
@@ -177,6 +182,19 @@ $product = [
 $ingredientsText = '';
 $allergiesText = '';
 $customizationsText = '';
+$selectedTagIds = [];
+$groupedTags = [
+    'feeling' => [],
+    'flavor' => [],
+    'unassigned' => [],
+];
+foreach (getAllTagsWithCounts($pdo) as $tagRow) {
+    $catKey = $tagRow['category'] ?? 'unassigned';
+    if (!isset($groupedTags[$catKey])) {
+        $catKey = 'unassigned';
+    }
+    $groupedTags[$catKey][] = $tagRow;
+}
 
 
 if ($action === 'edit' && $productId > 0) {
@@ -185,6 +203,7 @@ if ($action === 'edit' && $productId > 0) {
     $p = $stmt->fetch();
     if ($p) {
         $product = $p;
+        $selectedTagIds = getProductTagIds($pdo, $productId);
 
 
         // Fetch ingredients as text lines
@@ -311,12 +330,222 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
 
 
             <div class="form-group">
-                <label class="form-label">AI Sommelier Recommendation Tags (Comma-separated)</label>
-                <input type="text" name="tags" class="form-control" value="<?= e($product['tags']); ?>" placeholder="chocolate, fruit, creamy, sweet, happy, stressed, celebration">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <label class="form-label" style="margin-bottom:0;">AI Sommelier Recommendation Tags</label>
+                    <button type="button" id="open-add-tag-btn" class="btn btn-secondary btn-sm" style="padding:5px 12px; font-size:0.8rem;">
+                        + Add New Tag
+                    </button>
+                </div>
+
+                <!-- Inline "+ Add New Tag" collapsible panel -->
+                <div id="inline-add-tag-panel" style="display:none; background:#FAF5F5; border:1px solid var(--color-border); border-radius:10px; padding:14px; margin-bottom:14px;">
+                    <div style="font-size:0.84rem; font-weight:600; color:var(--color-deep-plum); margin-bottom:10px;">
+                        Create New Bilingual Tag <span style="font-weight:400; color:var(--color-secondary-text);">(saved as OFF on homepage by default)</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr 160px auto; gap:10px; align-items:end;">
+                        <div>
+                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;">English Name *</label>
+                            <input type="text" id="new-tag-en" class="form-control" placeholder="e.g. Matcha">
+                        </div>
+                        <div>
+                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;">Japanese Name (日本語)</label>
+                            <input type="text" id="new-tag-ja" class="form-control" placeholder="e.g. 抹茶">
+                        </div>
+                        <div>
+                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;">Category</label>
+                            <select id="new-tag-cat" class="form-control">
+                                <option value="flavor">Flavor (Step 2)</option>
+                                <option value="feeling">Feeling (Step 1)</option>
+                            </select>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" id="save-new-tag-btn" class="btn btn-primary btn-sm">Add</button>
+                            <button type="button" id="cancel-new-tag-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                        </div>
+                    </div>
+                    <div id="new-tag-feedback" style="font-size:0.8rem; margin-top:8px;"></div>
+                </div>
+
+                <style>
+                    .admin-tag-group {
+                        background: #FFFDFC;
+                        border: 1px solid var(--color-border);
+                        border-radius: 10px;
+                        padding: 12px 14px;
+                        margin-bottom: 10px;
+                    }
+                    .admin-tag-group-title {
+                        font-size: 0.78rem;
+                        font-weight: 700;
+                        text-transform: uppercase;
+                        letter-spacing: 0.6px;
+                        color: var(--color-secondary-text);
+                        margin-bottom: 8px;
+                    }
+                    .admin-tag-pills-wrap {
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: 8px;
+                    }
+                    .admin-tag-pill {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                        padding: 6px 12px;
+                        border-radius: 999px;
+                        border: 1.5px solid #E4D4D6;
+                        background: #FFFFFF;
+                        color: #4A383B;
+                        font-size: 0.82rem;
+                        font-weight: 500;
+                        cursor: pointer;
+                        user-select: none;
+                        transition: all 0.15s ease;
+                    }
+                    .admin-tag-pill input[type="checkbox"] {
+                        display: none;
+                    }
+                    .admin-tag-pill:hover {
+                        border-color: #C87B87;
+                        background: #FFF6F7;
+                    }
+                    .admin-tag-pill.selected {
+                        background: #C87B87;
+                        border-color: #C87B87;
+                        color: #FFFFFF;
+                        font-weight: 600;
+                    }
+                </style>
+
+                <?php
+                $tagGroupMeta = [
+                    'feeling'    => 'Feeling (Step 1)',
+                    'flavor'     => 'Flavor (Step 2)',
+                    'unassigned' => 'Other / Unassigned',
+                ];
+                foreach ($tagGroupMeta as $groupKey => $groupHeading): ?>
+                    <div class="admin-tag-group">
+                        <div class="admin-tag-group-title"><?= e($groupHeading); ?></div>
+                        <div class="admin-tag-pills-wrap" id="tag-group-<?= e($groupKey); ?>">
+                            <?php foreach ($groupedTags[$groupKey] as $t):
+                                $isChecked = in_array((int)$t['id'], $selectedTagIds, true);
+                            ?>
+                                <label class="admin-tag-pill <?= $isChecked ? 'selected' : ''; ?>">
+                                    <input type="checkbox" name="tag_ids[]" value="<?= (int)$t['id']; ?>" <?= $isChecked ? 'checked' : ''; ?>>
+                                    <span><?= e(formatTagBilingualLabel($t)); ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
                 <div style="font-size:0.78rem; color:var(--color-secondary-text); margin-top:4px;">
-                    Tags used to pair mood and taste in the AI Sommelier engine: <code>chocolate, fruit, creamy, sweet, light, comfort, celebration, romantic, energy, relaxed, cake, cookie, pudding</code>
+                    Click pills to assign Feeling &amp; Flavor tags. Manage homepage visibility and merge duplicates on the <a href="tags.php" style="color:var(--color-accent-rose); text-decoration:underline;">Tags page</a>.
                 </div>
             </div>
+
+            <script>
+            (function() {
+                function bindTagPill(label) {
+                    const cb = label.querySelector('input[type="checkbox"]');
+                    if (!cb) return;
+                    cb.addEventListener('change', () => {
+                        label.classList.toggle('selected', cb.checked);
+                    });
+                }
+                document.querySelectorAll('.admin-tag-pill').forEach(bindTagPill);
+
+                const openBtn = document.getElementById('open-add-tag-btn');
+                const panel = document.getElementById('inline-add-tag-panel');
+                const cancelBtn = document.getElementById('cancel-new-tag-btn');
+                const saveBtn = document.getElementById('save-new-tag-btn');
+                const feedback = document.getElementById('new-tag-feedback');
+                const inputEn = document.getElementById('new-tag-en');
+                const inputJa = document.getElementById('new-tag-ja');
+                const selectCat = document.getElementById('new-tag-cat');
+                const csrfInput = document.querySelector('input[name="csrf_token"]');
+
+                if (openBtn && panel) {
+                    openBtn.addEventListener('click', () => {
+                        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+                        if (panel.style.display === 'block') inputEn.focus();
+                    });
+                }
+                if (cancelBtn && panel) {
+                    cancelBtn.addEventListener('click', () => {
+                        panel.style.display = 'none';
+                        feedback.textContent = '';
+                    });
+                }
+                if (saveBtn) {
+                    saveBtn.addEventListener('click', async () => {
+                        const nameEn = (inputEn.value || '').trim();
+                        const nameJa = (inputJa.value || '').trim();
+                        const category = selectCat.value;
+                        if (!nameEn) {
+                            feedback.style.color = '#A93B4B';
+                            feedback.textContent = 'Please enter an English tag name.';
+                            return;
+                        }
+                        saveBtn.disabled = true;
+                        feedback.style.color = '#6F595C';
+                        feedback.textContent = 'Saving tag...';
+
+                        try {
+                            const body = new URLSearchParams({
+                                csrf_token: csrfInput ? csrfInput.value : '',
+                                ajax: '1',
+                                action: 'create_tag',
+                                name_en: nameEn,
+                                name_ja: nameJa,
+                                category: category
+                            });
+                            const res = await fetch('tags.php', {
+                                method: 'POST',
+                                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                                body
+                            });
+                            const data = await res.json();
+                            if (data.success && data.tag) {
+                                const tag = data.tag;
+                                const existingCb = document.querySelector(`input[name="tag_ids[]"][value="${tag.id}"]`);
+                                if (existingCb) {
+                                    existingCb.checked = true;
+                                    existingCb.closest('.admin-tag-pill').classList.add('selected');
+                                } else {
+                                    const container = document.getElementById('tag-group-' + (tag.category || 'unassigned')) || document.getElementById('tag-group-unassigned');
+                                    const pill = document.createElement('label');
+                                    pill.className = 'admin-tag-pill selected';
+                                    const labelText = tag.name_ja && tag.name_ja !== tag.name_en ? `${tag.name_en} / ${tag.name_ja}` : tag.name_en;
+                                    const cb = document.createElement('input');
+                                    cb.type = 'checkbox';
+                                    cb.name = 'tag_ids[]';
+                                    cb.value = String(tag.id);
+                                    cb.checked = true;
+                                    const span = document.createElement('span');
+                                    span.textContent = labelText;
+                                    pill.appendChild(cb);
+                                    pill.appendChild(span);
+                                    bindTagPill(pill);
+                                    container.appendChild(pill);
+                                }
+                                inputEn.value = '';
+                                inputJa.value = '';
+                                feedback.style.color = '#1F6E3D';
+                                feedback.textContent = data.existed ? 'Existing tag selected!' : 'Tag created (OFF by default) & selected!';
+                            } else {
+                                feedback.style.color = '#A93B4B';
+                                feedback.textContent = data.error || 'Could not create tag.';
+                            }
+                        } catch (err) {
+                            feedback.style.color = '#A93B4B';
+                            feedback.textContent = 'Network error creating tag.';
+                        } finally {
+                            saveBtn.disabled = false;
+                        }
+                    });
+                }
+            })();
+            </script>
 
 
             <div class="form-row">

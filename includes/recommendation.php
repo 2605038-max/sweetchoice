@@ -1,47 +1,30 @@
 <?php
 /**
  * Sweet Choice - AI Dessert Recommendation Engine
- * Matches customer's mood and taste profile against product tags.
- * Designed with a clean interface so an external AI/LLM API can be connected in the future.
+ * Matches customer's selected Feeling (Step 1) and Flavor (Step 2) tags
+ * using the central `tags` and `product_tags` tables.
+ *
+ * Matching logic:
+ *   1. Prioritize active, in-stock products matching BOTH selected tags (AND).
+ *   2. If 0 products match both, fall back to products matching EITHER selected tag (OR),
+ *      marked with `match_type = 'close'` so the UI clearly labels them as close matches.
+ *   3. Final safety fallback to popular in-stock items if no tag matches exist at all.
  */
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/language.php';
+require_once __DIR__ . '/tags.php';
 
 class DessertRecommender {
     protected PDO $pdo;
-
-    // Mapping moods to search tags and psychological sensory profiles
-    protected array $moodTagMap = [
-        'happy' => ['tags' => ['happy', 'fruit', 'sweet', 'celebration'], 'tone' => 'uplifting'],
-        'sad' => ['tags' => ['comfort', 'chocolate', 'creamy', 'sweet'], 'tone' => 'comforting'],
-        'stressed' => ['tags' => ['comfort', 'chocolate', 'creamy', 'sweet'], 'tone' => 'soothing'],
-        'tired' => ['tags' => ['energy', 'chocolate', 'creamy', 'sweet'], 'tone' => 'revitalizing'],
-        'romantic' => ['tags' => ['romantic', 'fruit', 'chocolate', 'celebration'], 'tone' => 'enchanting'],
-        'celebrating' => ['tags' => ['celebration', 'fruit', 'sweet', 'happy'], 'tone' => 'festive'],
-        'relaxed' => ['tags' => ['relaxed', 'light', 'creamy'], 'tone' => 'serene'],
-        'energetic' => ['tags' => ['energy', 'light', 'fruit', 'cookie'], 'tone' => 'invigorating']
-    ];
-
-    // Mapping tastes to direct tags
-    protected array $tasteTagMap = [
-        'chocolate' => ['chocolate'],
-        'fruit' => ['fruit'],
-        'creamy' => ['creamy'],
-        'cake' => ['cake'],
-        'cookie' => ['cookie'],
-        'pudding' => ['pudding'],
-        'very_sweet' => ['sweet'],
-        'light_sweetness' => ['light']
-    ];
 
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
     }
 
     /**
-     * Recommend desserts based on Mood and Taste
+     * Recommend desserts based on Feeling (mood) and Flavor (taste) slugs.
      *
      * @param string $mood
      * @param string $taste
@@ -49,129 +32,156 @@ class DessertRecommender {
      * @return array
      */
     public function getRecommendations(string $mood, string $taste, int $limit = 3): array {
-        $normalizedMood = strtolower(trim($mood));
-        $normalizedTaste = strtolower(trim(str_replace(' ', '_', $taste)));
+        $feelingSlug = normalizeTagSlug($mood);
+        $flavorSlug = normalizeTagSlug($taste);
 
-        $targetTags = [];
-
-        if (isset($this->moodTagMap[$normalizedMood])) {
-            $targetTags = array_merge($targetTags, $this->moodTagMap[$normalizedMood]['tags']);
-        } else {
-            $targetTags[] = 'sweet';
+        if (!tagsTablesExist($this->pdo)) {
+            return $this->getLegacyRecommendations($feelingSlug, $flavorSlug, $limit);
         }
 
-        if (isset($this->tasteTagMap[$normalizedTaste])) {
-            $targetTags = array_merge($targetTags, $this->tasteTagMap[$normalizedTaste]);
+        $ranked = $this->rankProducts($feelingSlug, $flavorSlug);
+
+        if (!empty($ranked['exact'])) {
+            return array_slice($ranked['exact'], 0, $limit);
         }
 
-        $targetTags = array_unique($targetTags);
+        if (!empty($ranked['close'])) {
+            return array_slice($ranked['close'], 0, $limit);
+        }
 
-        // Fetch active products
-        $stmt = $this->pdo->query("SELECT p.*, c.name_en AS category_name_en, c.name_ja AS category_name_ja 
-                                   FROM products p 
-                                   JOIN categories c ON p.category_id = c.id 
-                                   WHERE p.availability != 'sold_out' 
-                                   ORDER BY p.is_popular DESC, p.id ASC");
+        return array_slice($ranked['fallback'], 0, $limit);
+    }
+
+    /**
+     * Return ALL products related to the selected Feeling and Flavor, using the same
+     * ranking as getRecommendations(): exact (AND) matches first, then close (OR) matches.
+     * Unrelated products are excluded. The top-3 result of getRecommendations() is always
+     * the leading part of this list.
+     *
+     * @param string $mood
+     * @param string $taste
+     * @param int $fallbackLimit Used only when no related product exists at all (mirrors the initial view)
+     * @return array
+     */
+    public function getAllRecommendations(string $mood, string $taste, int $fallbackLimit = 3): array {
+        $feelingSlug = normalizeTagSlug($mood);
+        $flavorSlug = normalizeTagSlug($taste);
+
+        if (!tagsTablesExist($this->pdo)) {
+            return $this->getLegacyRecommendations($feelingSlug, $flavorSlug, $fallbackLimit);
+        }
+
+        $ranked = $this->rankProducts($feelingSlug, $flavorSlug);
+        $related = array_merge($ranked['exact'], $ranked['close']);
+
+        if (empty($related)) {
+            // No related products: keep the same safe fallback shown in the initial view
+            return array_slice($ranked['fallback'], 0, $fallbackLimit);
+        }
+
+        // Guard against duplicates
+        $unique = [];
+        foreach ($related as $prod) {
+            $unique[(int)$prod['id']] = $unique[(int)$prod['id']] ?? $prod;
+        }
+        return array_values($unique);
+    }
+
+    /**
+     * Shared matching & ranking logic: score active in-stock products against the selected
+     * tags and return them grouped into sorted 'exact', 'close', and 'fallback' tiers.
+     */
+    protected function rankProducts(string $feelingSlug, string $flavorSlug): array {
+        // Fetch active, in-stock products with their attached tag slugs
+        $stmt = $this->pdo->query("
+            SELECT
+                p.*,
+                c.name_en AS category_name_en,
+                c.name_ja AS category_name_ja,
+                GROUP_CONCAT(DISTINCT t.slug ORDER BY t.slug SEPARATOR ',') AS tag_slugs
+            FROM products p
+            INNER JOIN categories c ON p.category_id = c.id
+            LEFT JOIN product_tags pt ON pt.product_id = p.id
+            LEFT JOIN tags t ON t.id = pt.tag_id
+            WHERE p.availability != 'sold_out'
+              AND p.stock > 0
+            GROUP BY p.id
+            ORDER BY p.is_popular DESC, p.id ASC
+        ");
         $products = $stmt->fetchAll();
 
-        $scoredProducts = [];
+        $exactMatches = [];
+        $closeMatches = [];
+        $fallbackPool = [];
 
         foreach ($products as $prod) {
-            $productTags = array_map('trim', explode(',', strtolower($prod['tags'] ?? '')));
-            $score = 0;
+            $slugs = array_filter(array_map('trim', explode(',', (string)($prod['tag_slugs'] ?? ''))));
+            $hasFeeling = $feelingSlug !== '' && in_array($feelingSlug, $slugs, true);
+            $hasFlavor = $flavorSlug !== '' && in_array($flavorSlug, $slugs, true);
 
-            // Direct taste match gets high weight
-            if (in_array($normalizedTaste, $productTags, true) || 
-                (isset($this->tasteTagMap[$normalizedTaste]) && array_intersect($this->tasteTagMap[$normalizedTaste], $productTags))) {
+            $score = 0;
+            if ($hasFeeling) {
                 $score += 5;
             }
-
-            // Mood match tags
-            foreach ($targetTags as $tag) {
-                if (in_array($tag, $productTags, true)) {
-                    $score += 2;
-                }
+            if ($hasFlavor) {
+                $score += 5;
             }
-
-            // Category match bonus
-            if (stripos($prod['category_name_en'], $taste) !== false) {
-                $score += 4;
-            }
-
-            // Popularity slight boost
             if (!empty($prod['is_popular'])) {
                 $score += 1;
             }
 
-            // Generate personalized AI reasoning
-            $reason = $this->generateReason($prod, $normalizedMood, $normalizedTaste);
-
-            $prod['recommendation_score'] = $score;
-            $prod['recommendation_reason_en'] = $reason['en'];
-            $prod['recommendation_reason_ja'] = $reason['ja'];
-
-            $scoredProducts[] = $prod;
+            if ($hasFeeling && $hasFlavor) {
+                $prod['match_type'] = 'exact';
+                $prod['recommendation_score'] = $score + 10;
+                $exactMatches[] = $prod;
+            } elseif ($hasFeeling || $hasFlavor) {
+                $prod['match_type'] = 'close';
+                // Slightly prefer flavor match when breaking ties among OR matches
+                $prod['recommendation_score'] = $score + ($hasFlavor ? 2 : 1);
+                $closeMatches[] = $prod;
+            } else {
+                $prod['match_type'] = 'close';
+                $prod['recommendation_score'] = $score;
+                $fallbackPool[] = $prod;
+            }
         }
 
-        // Sort descending by score
-        usort($scoredProducts, function($a, $b) {
-            return $b['recommendation_score'] <=> $a['recommendation_score'];
-        });
+        $sorter = function (array $a, array $b): int {
+            $cmp = $b['recommendation_score'] <=> $a['recommendation_score'];
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            return ((int)$b['is_popular']) <=> ((int)$a['is_popular']);
+        };
 
-        return array_slice($scoredProducts, 0, $limit);
+        usort($exactMatches, $sorter);
+        usort($closeMatches, $sorter);
+        usort($fallbackPool, $sorter);
+
+        return [
+            'exact' => $exactMatches,
+            'close' => $closeMatches,
+            'fallback' => $fallbackPool,
+        ];
     }
 
     /**
-     * Generate sensory rationale for why this dessert matches the customer's state
+     * Safe legacy fallback if `tags` / `product_tags` tables are not yet migrated.
      */
-    protected function generateReason(array $product, string $mood, string $taste): array {
-        $prodNameEn = $product['name_en'];
-        $prodNameJa = $product['name_ja'];
-
-        // Tailored rationale matrix
-        $moodRationales = [
-            'stressed' => [
-                'en' => "{$prodNameEn} offers rich, velvety notes that help melt away stress and give you a comforting sweet retreat.",
-                'ja' => "心身の緊張を優しくほぐす濃厚な口どけ。慌ただしい一日の終わりに安らぎを届けるおすすめの一品です。"
-            ],
-            'sad' => [
-                'en' => "{$prodNameEn} provides pure comfort with its warm flavor profile, wrapping you like a cozy blanket.",
-                'ja' => "ほっと心温まる優しい甘み。少し落ち込んだ気分のときに、元気をチャージしてくれる至福の味わいです。"
-            ],
-            'tired' => [
-                'en' => "{$prodNameEn} delivers a pleasant energy recharge with natural sweetness and decadent artisan textures.",
-                'ja' => "上質な糖分と芳醇な香りが心地よいリフレッシュを演出。疲れた身体と心をふんわり癒やします。"
-            ],
-            'happy' => [
-                'en' => "{$prodNameEn} bursts with joyful, vibrant flavors that perfectly complement your cheerful mood!",
-                'ja' => "華やかな風味と彩りが、今のハッピーな気分をさらに盛り上げてくれる最高のデザートです！"
-            ],
-            'romantic' => [
-                'en' => "{$prodNameEn} is crafted with delicate aesthetics and harmonious notes, ideal for an intimate, memorable moment.",
-                'ja' => "繊細な美しさと上品な甘みが調和した逸品。大切な人との甘美な時間にぴったりです。"
-            ],
-            'celebrating' => [
-                'en' => "{$prodNameEn} feels like a special occasion in every bite—luxurious, photogenic, and celebratory!",
-                'ja' => "贅沢な素材使いと美しい佇まい。お祝いの特別なひとときを華やかに彩ります。"
-            ],
-            'relaxed' => [
-                'en' => "{$prodNameEn} has gentle, balanced sweetness that pairs seamlessly with a serene afternoon tea.",
-                'ja' => "甘さ控えめで軽やかな余韻。穏やかなティータイムのひとときに寄り添う上品なスイーツです。"
-            ],
-            'energetic' => [
-                'en' => "{$prodNameEn} provides crisp, refreshing sweetness to fuel your creative energy throughout the day.",
-                'ja' => "すっきりとしたキレのある美味しさで、アクティブな一日をさらに前向きに後押ししてくれます。"
-            ]
-        ];
-
-        if (isset($moodRationales[$mood])) {
-            return $moodRationales[$mood];
+    protected function getLegacyRecommendations(string $mood, string $taste, int $limit): array {
+        $stmt = $this->pdo->query("
+            SELECT p.*, c.name_en AS category_name_en, c.name_ja AS category_name_ja
+            FROM products p
+            JOIN categories c ON p.category_id = c.id
+            WHERE p.availability != 'sold_out' AND p.stock > 0
+            ORDER BY p.is_popular DESC, p.id ASC
+            LIMIT " . max(1, (int)$limit)
+        );
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$r) {
+            $r['match_type'] = 'close';
         }
-
-        return [
-            'en' => "{$prodNameEn} harmonizes wonderfully with your {$taste} craving, bringing you pure artisan bliss.",
-            'ja' => "厳選された素材が織りなす極上の味わい。お客様のお好みのテイストに一番ぴったりの特別な一品です。"
-        ];
+        return $rows;
     }
 }
 
@@ -181,4 +191,12 @@ class DessertRecommender {
 function getAIDessertRecommendations(PDO $pdo, string $mood, string $taste, int $limit = 3): array {
     $engine = new DessertRecommender($pdo);
     return $engine->getRecommendations($mood, $taste, $limit);
+}
+
+/**
+ * Procedural helper to get the complete ranked list of related recommendations
+ */
+function getAllAIDessertRecommendations(PDO $pdo, string $mood, string $taste): array {
+    $engine = new DessertRecommender($pdo);
+    return $engine->getAllRecommendations($mood, $taste);
 }
