@@ -112,15 +112,19 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
 
                         <div class="product-footer">
-                            <div class="product-price"><?= formatPrice($prod['price']); ?></div>
-                            <div style="display:flex; align-items:center; gap:8px;">
-                                <a href="product.php?id=<?= $prod['id']; ?>" class="btn btn-secondary btn-sm"><?= e(__('view_details', 'Details')); ?></a>
-                                <?php if (!$isSoldOut): ?>
-                                    <form action="cart.php" method="POST" style="margin:0; display:inline-flex;">
+                            <div class="price-container">
+                                <span class="product-price"><?= formatPrice($prod['price']); ?></span>
+                            </div>
+                            <div class="product-card-actions">
+                                <a href="product.php?id=<?= $prod['id']; ?>" class="product-card-btn product-card-btn-details"><?= e(__('view_details', 'Details')); ?></a>
+                                <?php if ($isSoldOut): ?>
+                                    <span class="badge badge-sold-out product-card-soldout"><?= e(__('out_of_stock', 'Sold Out')); ?></span>
+                                <?php else: ?>
+                                    <form action="cart.php" method="POST" class="product-card-cart-form">
                                         <input type="hidden" name="action" value="add">
                                         <input type="hidden" name="product_id" value="<?= $prod['id']; ?>">
                                         <input type="hidden" name="quantity" value="1">
-                                        <button type="submit" class="btn btn-primary btn-sm"><?= e(__('quick_add', 'Add')); ?></button>
+                                        <button type="submit" class="product-card-btn product-card-btn-cart"><?= e(__('add_to_cart', 'Add to Cart')); ?></button>
                                     </form>
                                 <?php endif; ?>
                             </div>

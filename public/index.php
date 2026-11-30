@@ -259,14 +259,19 @@ if ($remainingSlots > 0) {
                                 <span class="product-price"><?= formatPrice($popItem['price']); ?></span>
                             </div>
 
-                            <form action="cart.php" method="POST" class="add-to-cart-form">
-                                <input type="hidden" name="action" value="add">
-                                <input type="hidden" name="product_id" value="<?= $popItem['id']; ?>">
-                                <input type="hidden" name="quantity" value="1">
-                                <button type="submit" class="btn btn-primary btn-sm">
-                                    <?= e(__('add_to_cart', 'Add to Cart')); ?>
-                                </button>
-                            </form>
+                            <div class="product-card-actions">
+                                <a href="product.php?id=<?= $popItem['id']; ?>" class="product-card-btn product-card-btn-details">
+                                    <?= e(__('view_details', 'Details')); ?>
+                                </a>
+                                <form action="cart.php" method="POST" class="add-to-cart-form product-card-cart-form">
+                                    <input type="hidden" name="action" value="add">
+                                    <input type="hidden" name="product_id" value="<?= $popItem['id']; ?>">
+                                    <input type="hidden" name="quantity" value="1">
+                                    <button type="submit" class="product-card-btn product-card-btn-cart">
+                                        <?= e(__('add_to_cart', 'Add to Cart')); ?>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -370,17 +375,22 @@ if ($remainingSlots > 0) {
                                 <?php endif; ?>
                             </div>
 
-                            <form action="cart.php" method="POST" class="add-to-cart-form">
-                                <input type="hidden" name="action" value="add">
-                                <input type="hidden" name="product_id" value="<?= $spItem['id']; ?>">
-                                <input type="hidden" name="quantity" value="1">
-                                <?php if ($disc['is_eligible']): ?>
-                                    <input type="hidden" name="is_special_offer" value="1">
-                                <?php endif; ?>
-                                <button type="submit" class="btn btn-primary btn-sm">
-                                    <?= e(__('add_to_cart', 'Add to Cart')); ?>
-                                </button>
-                            </form>
+                            <div class="product-card-actions">
+                                <a href="product.php?id=<?= $spItem['id']; ?>" class="product-card-btn product-card-btn-details">
+                                    <?= e(__('view_details', 'Details')); ?>
+                                </a>
+                                <form action="cart.php" method="POST" class="add-to-cart-form product-card-cart-form">
+                                    <input type="hidden" name="action" value="add">
+                                    <input type="hidden" name="product_id" value="<?= $spItem['id']; ?>">
+                                    <input type="hidden" name="quantity" value="1">
+                                    <?php if ($disc['is_eligible']): ?>
+                                        <input type="hidden" name="is_special_offer" value="1">
+                                    <?php endif; ?>
+                                    <button type="submit" class="product-card-btn product-card-btn-cart">
+                                        <?= e(__('add_to_cart', 'Add to Cart')); ?>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </div>

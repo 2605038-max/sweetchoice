@@ -16,6 +16,10 @@ $cartId = getOrCreateCartId($pdo);
 // Handle POST actions: Add, Update, Remove
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
+    $isAjax = (
+        (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+        || (($_POST['ajax'] ?? '') === '1')
+    );
 
     if ($action === 'add') {
         $productId = (int)($_POST['product_id'] ?? 0);
@@ -30,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $prodStmt->execute([$productId]);
         $prod = $prodStmt->fetch();
 
-        if ($prod && $prod['availability'] !== 'sold_out') {
+        if ($prod && $prod['availability'] !== 'sold_out' && (int)$prod['stock'] > 0) {
             // Process selected customizations
             $customSummary = [];
             $extraPricePerUnit = 0;
@@ -92,11 +96,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ins->execute([$cartId, $productId, min($qty, (int)$prod['stock']), $summaryStr, $extraPricePerUnit, $pairingParentId, $discountPercent, $discountAmount]);
             }
 
-            if ($discountAmount > 0) {
-                setFlash('success', isJapanese() ? 'ペアリング特別割引が適用された商品をカートに追加しました！' : 'Added recommended pairing with special discount to your cart!');
-            } else {
-                setFlash('success', isJapanese() ? '商品をカートに追加しました。' : 'Added dessert to your cart!');
+            $successMessage = $discountAmount > 0
+                ? (isJapanese() ? '特別割引アイテムをカートに追加しました！' : 'Added to Cart Successfully! (Special discount applied)')
+                : (isJapanese() ? 'カートに追加しました！' : 'Added to Cart Successfully!');
+
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'success' => true,
+                    'cart_count' => getCartItemCount($pdo),
+                    'message' => $successMessage,
+                    'product_name' => getLocalized($prod, 'name')
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
             }
+
+            setFlash('success', $successMessage);
+        } else {
+            $errMessage = isJapanese() ? 'この商品は現在売り切れのため追加できません。' : 'This item is currently unavailable.';
+            if ($isAjax) {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(400);
+                echo json_encode([
+                    'success' => false,
+                    'cart_count' => getCartItemCount($pdo),
+                    'message' => $errMessage
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            setFlash('danger', $errMessage);
         }
         header("Location: cart.php");
         exit;

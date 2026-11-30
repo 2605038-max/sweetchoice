@@ -604,4 +604,133 @@ document.addEventListener('DOMContentLoaded', () => {
         window.addEventListener('scroll', handleScroll, { passive: true });
         handleScroll();
     }
+
+    // 7. Non-redirecting AJAX Add to Cart (applies consistently to all product cards,
+    //    recommendation pages, and product detail forms)
+    const isJaPage = document.documentElement.getAttribute('lang') === 'ja';
+    let cartToastEl = null;
+    let cartToastTimer = null;
+
+    function showCartToast(message, isError = false) {
+        if (!cartToastEl) {
+            cartToastEl = document.createElement('div');
+            cartToastEl.className = 'sc-cart-toast';
+            cartToastEl.setAttribute('role', 'status');
+            cartToastEl.setAttribute('aria-live', 'polite');
+            document.body.appendChild(cartToastEl);
+        }
+
+        const viewCartLabel = isJaPage ? 'カートを見る' : 'View Cart';
+        const icon = isError ? '⚠️' : '✓';
+
+        cartToastEl.innerHTML = '';
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'sc-cart-toast-icon';
+        iconSpan.textContent = icon;
+
+        const textSpan = document.createElement('span');
+        textSpan.className = 'sc-cart-toast-text';
+        textSpan.textContent = message;
+
+        cartToastEl.appendChild(iconSpan);
+        cartToastEl.appendChild(textSpan);
+
+        if (!isError) {
+            const link = document.createElement('a');
+            link.href = 'cart.php';
+            link.className = 'sc-cart-toast-link';
+            link.textContent = viewCartLabel;
+            cartToastEl.appendChild(link);
+        }
+
+        cartToastEl.classList.toggle('error', isError);
+        // Restart animation cleanly when adding multiple items back-to-back
+        cartToastEl.classList.remove('show');
+        void cartToastEl.offsetWidth;
+        cartToastEl.classList.add('show');
+
+        clearTimeout(cartToastTimer);
+        cartToastTimer = setTimeout(() => {
+            if (cartToastEl) {
+                cartToastEl.classList.remove('show');
+            }
+        }, 3000);
+    }
+
+    function updateNavbarCartBadge(newCount) {
+        const cartLink = document.querySelector('.site-navbar a.nav-btn-icon[href="cart.php"]');
+        if (!cartLink) return;
+
+        let badge = cartLink.querySelector('.badge-counter');
+        if (newCount > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'badge-counter';
+                cartLink.appendChild(badge);
+            }
+            badge.textContent = String(newCount);
+            badge.classList.remove('cart-badge-pop');
+            void badge.offsetWidth;
+            badge.classList.add('cart-badge-pop');
+        } else if (badge) {
+            badge.remove();
+        }
+    }
+
+    document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+
+        const formAction = (form.getAttribute('action') || '').trim();
+        if (!/(^|\/)cart\.php(\?.*)?$/i.test(formAction)) return;
+
+        const actionInput = form.querySelector('input[name="action"]');
+        if (!actionInput || actionInput.value !== 'add') return;
+
+        e.preventDefault();
+
+        const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+        if (submitBtn && submitBtn.disabled) return;
+
+        const originalBtnText = submitBtn ? submitBtn.textContent : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.classList.add('is-adding');
+        }
+
+        const formData = new FormData(form);
+        formData.set('ajax', '1');
+
+        fetch(formAction, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: formData
+        })
+            .then(res => res.json().then(data => ({ ok: res.ok, data })))
+            .then(({ ok, data }) => {
+                if (data && typeof data.cart_count === 'number') {
+                    updateNavbarCartBadge(data.cart_count);
+                }
+                if (ok && data && data.success) {
+                    const msg = data.message || (isJaPage ? 'カートに追加しました！' : 'Added to Cart Successfully!');
+                    showCartToast(msg, false);
+                } else {
+                    const errMsg = (data && data.message) || (isJaPage ? 'カートに追加できませんでした。' : 'Could not add item to cart.');
+                    showCartToast(errMsg, true);
+                }
+            })
+            .catch(() => {
+                // Fallback to standard form submit if network/JSON parsing fails
+                form.submit();
+            })
+            .finally(() => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.classList.remove('is-adding');
+                    if (originalBtnText) {
+                        submitBtn.textContent = originalBtnText;
+                    }
+                }
+            });
+    });
 });

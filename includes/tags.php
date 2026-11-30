@@ -432,3 +432,124 @@ function syncLegacyProductTagsColumn(PDO $pdo, int $productId): void {
 
     $pdo->prepare("UPDATE products SET tags = ? WHERE id = ?")->execute([$csv, $productId]);
 }
+
+/**
+ * Fetch all products assigned to a specific tag, joined with their category.
+ */
+function getProductsByTagId(PDO $pdo, int $tagId): array {
+    if (!tagsTablesExist($pdo) || $tagId <= 0) {
+        return [];
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT
+            p.id,
+            p.name_en,
+            p.name_ja,
+            p.image,
+            p.price,
+            p.stock,
+            p.availability,
+            c.name_en AS category_name_en,
+            c.name_ja AS category_name_ja
+        FROM product_tags pt
+        INNER JOIN products p ON p.id = pt.product_id
+        LEFT JOIN categories c ON c.id = p.category_id
+        WHERE pt.tag_id = ?
+        ORDER BY
+            (p.availability != 'sold_out' AND p.stock > 0) DESC,
+            p.name_en ASC
+    ");
+    $stmt->execute([$tagId]);
+    return $stmt->fetchAll();
+}
+
+/**
+ * Fetch all products NOT currently assigned to a specific tag.
+ */
+function getUnassignedProductsForTag(PDO $pdo, int $tagId): array {
+    if (!tagsTablesExist($pdo) || $tagId <= 0) {
+        return [];
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT
+            p.id,
+            p.name_en,
+            p.name_ja,
+            p.stock,
+            p.availability,
+            c.name_en AS category_name_en
+        FROM products p
+        LEFT JOIN categories c ON c.id = p.category_id
+        WHERE NOT EXISTS (
+            SELECT 1 FROM product_tags pt
+            WHERE pt.product_id = p.id AND pt.tag_id = ?
+        )
+        ORDER BY c.name_en ASC, p.name_en ASC
+    ");
+    $stmt->execute([$tagId]);
+    return $stmt->fetchAll();
+}
+
+/**
+ * Assign an existing tag to an existing product without duplicating records
+ * or altering the tag's homepage visibility setting.
+ */
+function assignTagToProduct(PDO $pdo, int $tagId, int $productId): array {
+    if ($tagId <= 0 || $productId <= 0) {
+        return ['success' => false, 'error' => 'Please select a valid product and tag.'];
+    }
+
+    $tag = getTagWithCountById($pdo, $tagId);
+    if (!$tag) {
+        return ['success' => false, 'error' => 'Tag not found.'];
+    }
+
+    $prodStmt = $pdo->prepare("SELECT id, name_en FROM products WHERE id = ? LIMIT 1");
+    $prodStmt->execute([$productId]);
+    $product = $prodStmt->fetch();
+    if (!$product) {
+        return ['success' => false, 'error' => 'Product not found.'];
+    }
+
+    $ins = $pdo->prepare("INSERT IGNORE INTO product_tags (product_id, tag_id) VALUES (?, ?)");
+    $ins->execute([$productId, $tagId]);
+    $added = $ins->rowCount() > 0;
+
+    syncLegacyProductTagsColumn($pdo, $productId);
+
+    return [
+        'success' => true,
+        'added' => $added,
+        'product_name' => $product['name_en'],
+        'tag_label' => formatTagBilingualLabel($tag),
+    ];
+}
+
+/**
+ * Remove a tag assignment from a product.
+ * Deletes only the `product_tags` link — never deletes the product or changes tag visibility.
+ */
+function removeTagFromProduct(PDO $pdo, int $tagId, int $productId): array {
+    if ($tagId <= 0 || $productId <= 0) {
+        return ['success' => false, 'error' => 'Invalid tag or product ID.'];
+    }
+
+    $prodStmt = $pdo->prepare("SELECT id, name_en FROM products WHERE id = ? LIMIT 1");
+    $prodStmt->execute([$productId]);
+    $product = $prodStmt->fetch();
+
+    $del = $pdo->prepare("DELETE FROM product_tags WHERE product_id = ? AND tag_id = ?");
+    $del->execute([$productId, $tagId]);
+
+    if ($product) {
+        syncLegacyProductTagsColumn($pdo, $productId);
+    }
+
+    return [
+        'success' => true,
+        'removed' => $del->rowCount() > 0,
+        'product_name' => $product ? $product['name_en'] : ('#' . $productId),
+    ];
+}

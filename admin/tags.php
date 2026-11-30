@@ -132,10 +132,288 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: tags.php');
         exit;
     }
+
+    if ($action === 'assign_product') {
+        $tagId = (int)($_POST['tag_id'] ?? 0);
+        $productId = (int)($_POST['product_id'] ?? 0);
+        $res = assignTagToProduct($pdo, $tagId, $productId);
+
+        if ($res['success']) {
+            $msg = !empty($res['added'])
+                ? "Assigned tag \"{$res['tag_label']}\" to \"{$res['product_name']}\"."
+                : "\"{$res['product_name']}\" already has tag \"{$res['tag_label']}\".";
+            setFlash('success', $msg);
+        } else {
+            setFlash('danger', $res['error'] ?? 'Failed to assign tag to product.');
+        }
+        header('Location: tags.php?view=products&id=' . $tagId);
+        exit;
+    }
+
+    if ($action === 'remove_product') {
+        $tagId = (int)($_POST['tag_id'] ?? 0);
+        $productId = (int)($_POST['product_id'] ?? 0);
+        $res = removeTagFromProduct($pdo, $tagId, $productId);
+
+        if ($res['success']) {
+            setFlash('success', "Removed tag from \"{$res['product_name']}\" (product record kept intact).");
+        } else {
+            setFlash('danger', $res['error'] ?? 'Failed to remove tag from product.');
+        }
+        header('Location: tags.php?view=products&id=' . $tagId);
+        exit;
+    }
 }
 
-$adminTitle = 'Recommendation Tags';
+$viewMode = ($_GET['view'] ?? '') === 'products' ? 'products' : 'list';
+$viewTagId = isset($_GET['id']) && is_numeric($_GET['id']) ? (int)$_GET['id'] : 0;
+$viewedTag = ($viewMode === 'products' && $viewTagId > 0) ? getTagWithCountById($pdo, $viewTagId) : null;
+
+if ($viewMode === 'products' && !$viewedTag) {
+    setFlash('danger', 'The requested tag was not found.');
+    header('Location: tags.php');
+    exit;
+}
+
+$adminTitle = $viewedTag
+    ? ('Tagged Products: ' . $viewedTag['name_en'])
+    : 'Recommendation Tags';
 require_once __DIR__ . '/header.php';
+
+$csrfToken = getCsrfToken();
+
+if ($viewedTag):
+    $taggedProducts = getProductsByTagId($pdo, (int)$viewedTag['id']);
+    $unassignedProducts = getUnassignedProductsForTag($pdo, (int)$viewedTag['id']);
+    $assignedTotal = count($taggedProducts);
+    $assignedActive = (int)$viewedTag['active_product_count'];
+    $catLabelMap = [
+        'feeling' => 'Feeling (Step 1)',
+        'flavor' => 'Flavor (Step 2)',
+        'unassigned' => 'Unassigned',
+    ];
+    $catLabel = $catLabelMap[$viewedTag['category']] ?? ucfirst($viewedTag['category']);
+?>
+
+<style>
+    .tp-header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 18px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--color-border);
+    }
+    .tp-meta-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .tp-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        background: #FAF3F2;
+        color: var(--color-deep-plum);
+        border: 1px solid var(--color-border);
+    }
+    .tp-pill.on {
+        background: #EDF7F0;
+        color: #1F6E3D;
+        border-color: #C7E6D0;
+    }
+    .tp-pill.off {
+        background: #F4EFEF;
+        color: #7D686B;
+    }
+    .tp-assign-form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        background: #FAF6F5;
+        border: 1px solid var(--color-border);
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 20px;
+    }
+    .tp-assign-form select {
+        flex: 1;
+        min-width: 260px;
+    }
+    .tp-prod-cell {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+    .tp-prod-thumb {
+        width: 54px;
+        height: 54px;
+        border-radius: 8px;
+        object-fit: cover;
+        border: 1px solid var(--color-border);
+        flex-shrink: 0;
+        background: #FAF5F5;
+    }
+    .tp-status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    .tp-status-badge.active {
+        background: #EDF7F0;
+        color: #1F6E3D;
+    }
+    .tp-status-badge.inactive {
+        background: #FCEEEF;
+        color: #A93B4B;
+    }
+    .tp-actions-cell {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+    }
+</style>
+
+<div class="admin-card">
+    <div class="tp-header-bar">
+        <div>
+            <div style="margin-bottom:8px;">
+                <a href="tags.php" class="btn btn-secondary btn-sm">&larr; Back to All Tags</a>
+            </div>
+            <h2 style="font-size:1.4rem; color:var(--color-deep-plum); margin:0;">
+                Tagged Products: <?= e(formatTagBilingualLabel($viewedTag)); ?>
+            </h2>
+            <div class="tp-meta-pills">
+                <span class="tp-pill">Slug: <code style="margin-left:4px;"><?= e($viewedTag['slug']); ?></code></span>
+                <span class="tp-pill">Category: <?= e($catLabel); ?></span>
+                <span class="tp-pill <?= (int)$viewedTag['is_active'] === 1 ? 'on' : 'off'; ?>">
+                    Homepage Display: <?= (int)$viewedTag['is_active'] === 1 ? 'ON' : 'OFF'; ?>
+                </span>
+                <span class="tp-pill">
+                    <?= $assignedTotal; ?> assigned (<?= $assignedActive; ?> active in stock)
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Assign Tag to Another Product -->
+    <form method="POST" action="tags.php" class="tp-assign-form">
+        <input type="hidden" name="csrf_token" value="<?= e($csrfToken); ?>">
+        <input type="hidden" name="action" value="assign_product">
+        <input type="hidden" name="tag_id" value="<?= (int)$viewedTag['id']; ?>">
+        <label for="assign-product-select" style="font-size:0.86rem; font-weight:600; color:var(--color-deep-plum); white-space:nowrap;">
+            Assign Tag to Product:
+        </label>
+        <?php if (!empty($unassignedProducts)): ?>
+            <select name="product_id" id="assign-product-select" class="form-control" required>
+                <option value="">-- Select a product to assign this tag --</option>
+                <?php foreach ($unassignedProducts as $up):
+                    $upActive = ($up['availability'] !== 'sold_out' && (int)$up['stock'] > 0);
+                ?>
+                    <option value="<?= (int)$up['id']; ?>">
+                        [<?= e($up['category_name_en'] ?? 'Uncategorized'); ?>] <?= e($up['name_en']); ?><?= !empty($up['name_ja']) ? ' / ' . e($up['name_ja']) : ''; ?> (<?= $upActive ? 'Active' : 'Inactive'; ?>)
+                    </option>
+                <?php endforeach; ?>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">+ Assign Tag</button>
+        <?php else: ?>
+            <span style="font-size:0.86rem; color:var(--color-secondary-text);">All products are already assigned to this tag.</span>
+        <?php endif; ?>
+    </form>
+
+    <?php if (empty($taggedProducts)): ?>
+        <div style="text-align:center; padding:40px 20px; color:var(--color-secondary-text);">
+            <p style="margin-bottom:8px; font-size:0.95rem;">No products are currently assigned to this tag.</p>
+            <p style="font-size:0.84rem;">Use the selector above to assign this tag to a product.</p>
+        </div>
+    <?php else: ?>
+        <div style="overflow-x:auto;">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th style="width:40%;">Product</th>
+                        <th style="width:18%;">Category</th>
+                        <th style="width:16%;">Status</th>
+                        <th style="width:26%;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($taggedProducts as $prod):
+                        $prodId = (int)$prod['id'];
+                        $isProdActive = ($prod['availability'] !== 'sold_out' && (int)$prod['stock'] > 0);
+                    ?>
+                    <tr>
+                        <td>
+                            <div class="tp-prod-cell">
+                                <img src="../uploads/products/<?= e($prod['image']); ?>"
+                                     alt="<?= e($prod['name_en']); ?>"
+                                     class="tp-prod-thumb"
+                                     onerror="this.src='../assets/images/logo_banner.jpg'">
+                                <div>
+                                    <strong style="color:var(--color-deep-plum); display:block;"><?= e($prod['name_en']); ?></strong>
+                                    <?php if (!empty($prod['name_ja'])): ?>
+                                        <span style="font-size:0.82rem; color:#6F595C;"><?= e($prod['name_ja']); ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <div style="font-weight:500; color:var(--color-deep-plum);"><?= e($prod['category_name_en'] ?? 'Uncategorized'); ?></div>
+                            <?php if (!empty($prod['category_name_ja'])): ?>
+                                <div style="font-size:0.78rem; color:#8B777A;"><?= e($prod['category_name_ja']); ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <?php if ($isProdActive): ?>
+                                <span class="tp-status-badge active">
+                                    Active<?= $prod['availability'] === 'limited' ? ' (Limited)' : ''; ?>
+                                </span>
+                                <div style="font-size:0.75rem; color:#7E6A6D; margin-top:3px;">Stock: <?= (int)$prod['stock']; ?></div>
+                            <?php else: ?>
+                                <span class="tp-status-badge inactive">Inactive (Sold Out)</span>
+                                <div style="font-size:0.75rem; color:#7E6A6D; margin-top:3px;">Stock: <?= (int)$prod['stock']; ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td>
+                            <div class="tp-actions-cell">
+                                <a href="products.php?action=edit&id=<?= $prodId; ?>" class="btn btn-secondary btn-sm" style="padding:5px 12px; font-size:0.8rem;">
+                                    Edit Product
+                                </a>
+                                <form method="POST" action="tags.php" style="display:inline; margin:0;"
+                                      onsubmit="return confirm('Remove tag \'<?= e(addslashes($viewedTag['name_en'])); ?>\' from \'<?= e(addslashes($prod['name_en'])); ?>\'?\n\nThe product itself will NOT be deleted.');">
+                                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken); ?>">
+                                    <input type="hidden" name="action" value="remove_product">
+                                    <input type="hidden" name="tag_id" value="<?= (int)$viewedTag['id']; ?>">
+                                    <input type="hidden" name="product_id" value="<?= $prodId; ?>">
+                                    <button type="submit" class="btn btn-sm" style="padding:5px 12px; font-size:0.8rem; background:#FFF0F1; color:#A93B4B; border:1px solid #E9C6CA;">
+                                        Remove Tag
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</div>
+
+<?php
+    require_once __DIR__ . '/footer.php';
+    exit;
+endif;
 
 $allTags = getAllTagsWithCounts($pdo);
 $totalCount = count($allTags);
@@ -154,8 +432,6 @@ foreach ($allTags as $t) {
         }
     }
 }
-
-$csrfToken = getCsrfToken();
 ?>
 
 <style>
@@ -450,11 +726,11 @@ $csrfToken = getCsrfToken();
         <table class="admin-table" id="tags-table">
             <thead>
                 <tr>
-                    <th style="width:36%;">Tag Name (EN / 日本語)</th>
-                    <th style="width:20%;">Category</th>
-                    <th style="width:18%;">Active Products</th>
-                    <th style="width:18%;">Homepage Display</th>
-                    <th style="width:8%;">Edit</th>
+                    <th style="width:30%;">Tag Name (EN / 日本語)</th>
+                    <th style="width:17%;">Category</th>
+                    <th style="width:17%;">Assigned Products</th>
+                    <th style="width:16%;">Homepage Display</th>
+                    <th style="width:20%;">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -497,14 +773,12 @@ $csrfToken = getCsrfToken();
                         </select>
                     </td>
                     <td>
-                        <span class="tag-count-badge <?= $activeCount > 0 ? 'has-stock' : 'no-stock'; ?>">
-                            <?= $activeCount; ?> in stock
+                        <span class="tag-count-badge <?= $totalProdCount > 0 ? 'has-stock' : 'no-stock'; ?>">
+                            <?= $totalProdCount; ?> <?= $totalProdCount === 1 ? 'product' : 'products'; ?>
                         </span>
-                        <?php if ($totalProdCount > $activeCount): ?>
-                            <div style="font-size:0.74rem; color:#9A8588; margin-top:3px;">
-                                (<?= $totalProdCount; ?> total linked)
-                            </div>
-                        <?php endif; ?>
+                        <div style="font-size:0.74rem; color:#8B777A; margin-top:3px;">
+                            <?= $activeCount; ?> active in stock
+                        </div>
                     </td>
                     <td>
                         <label class="sc-switch" title="<?= e($guardrailReason ?: 'Toggle homepage visibility'); ?>">
@@ -521,14 +795,21 @@ $csrfToken = getCsrfToken();
                         <span class="tag-guardrail-hint"><?= e($guardrailReason); ?></span>
                     </td>
                     <td>
-                        <button type="button"
-                                class="btn btn-secondary btn-sm tag-edit-btn"
-                                data-tag-id="<?= (int)$tag['id']; ?>"
-                                data-name-en="<?= e($tag['name_en']); ?>"
-                                data-name-ja="<?= e($tag['name_ja'] ?? ''); ?>"
-                                style="padding:4px 10px; font-size:0.78rem;">
-                            Edit
-                        </button>
+                        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                            <a href="tags.php?view=products&id=<?= (int)$tag['id']; ?>"
+                               class="btn btn-primary btn-sm"
+                               style="padding:4px 10px; font-size:0.78rem; white-space:nowrap;">
+                                View Tagged Products
+                            </a>
+                            <button type="button"
+                                    class="btn btn-secondary btn-sm tag-edit-btn"
+                                    data-tag-id="<?= (int)$tag['id']; ?>"
+                                    data-name-en="<?= e($tag['name_en']); ?>"
+                                    data-name-ja="<?= e($tag['name_ja'] ?? ''); ?>"
+                                    style="padding:4px 10px; font-size:0.78rem;">
+                                Edit
+                            </button>
+                        </div>
                     </td>
                 </tr>
                 <?php endforeach; ?>
