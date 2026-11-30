@@ -139,6 +139,7 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         <ul class="admin-menu-links">
             <li><a href="index.php" class="<?= $adminScript === 'index.php' ? 'active' : ''; ?>">Dashboard</a></li>
             <li><a href="products.php" class="<?= $adminScript === 'products.php' ? 'active' : ''; ?>">Products</a></li>
+            <li><a href="tags.php" class="<?= $adminScript === 'tags.php' ? 'active' : ''; ?>">Tags</a></li>
             <li><a href="categories.php" class="<?= $adminScript === 'categories.php' ? 'active' : ''; ?>">Categories</a></li>
             <li><a href="pairings.php" class="<?= $adminScript === 'pairings.php' ? 'active' : ''; ?>">Pairings & Discounts</a></li>
             <li><a href="banners.php" class="<?= $adminScript === 'banners.php' ? 'active' : ''; ?>">Banners</a></li>

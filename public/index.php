@@ -337,6 +337,9 @@ if ($remainingSlots > 0) {
                                 <input type="hidden" name="action" value="add">
                                 <input type="hidden" name="product_id" value="<?= $spItem['id']; ?>">
                                 <input type="hidden" name="quantity" value="1">
+                                <?php if ($disc['is_eligible']): ?>
+                                    <input type="hidden" name="is_special_offer" value="1">
+                                <?php endif; ?>
                                 <button type="submit" class="btn btn-primary btn-sm">
                                     <?= e(__('add_to_cart', 'Add to Cart')); ?>
                                 </button>
@@ -382,12 +385,54 @@ if ($remainingSlots > 0) {
 </section>
 
 <!-- 4. Smart Dessert Recommendations -->
+<?php
+require_once __DIR__ . '/../includes/tags.php';
+
+$dynamicFeelingTags = getActiveHomepageTags($pdo, 'feeling');
+$dynamicFlavorTags = getActiveHomepageTags($pdo, 'flavor');
+
+// Safe fallback so the homepage never renders blank if a category has no active tags
+if (empty($dynamicFeelingTags)) {
+    $fallbackFeelings = [
+        'happy' => __('mood_happy', 'Happy'),
+        'sad' => __('mood_sad', 'Sad'),
+        'stressed' => __('mood_stressed', 'Stressed'),
+        'tired' => __('mood_tired', 'Tired'),
+        'romantic' => __('mood_romantic', 'Romantic'),
+        'celebrating' => __('mood_celebrating', 'Celebrating'),
+        'relaxed' => __('mood_relaxed', 'Relaxed'),
+        'energetic' => __('mood_energetic', 'Energetic'),
+    ];
+    foreach ($fallbackFeelings as $slug => $label) {
+        $dynamicFeelingTags[] = ['slug' => $slug, 'name_en' => $label, 'name_ja' => $label];
+    }
+}
+if (empty($dynamicFlavorTags)) {
+    $fallbackFlavors = [
+        'cake' => __('taste_cake', 'Cake'),
+        'chocolate' => __('taste_chocolate', 'Chocolate'),
+        'fruit' => __('taste_fruit', 'Fruit'),
+        'creamy' => __('taste_creamy', 'Creamy'),
+        'cookie' => __('taste_cookie', 'Cookie'),
+        'pudding' => __('taste_pudding', 'Pudding'),
+        'very_sweet' => __('taste_very_sweet', 'Very Sweet'),
+        'light_sweetness' => __('taste_light_sweetness', 'Light Sweetness'),
+    ];
+    foreach ($fallbackFlavors as $slug => $label) {
+        $dynamicFlavorTags[] = ['slug' => $slug, 'name_en' => $label, 'name_ja' => $label];
+    }
+}
+?>
 <section class="ai-recommendation-section" id="ai-recommendation-section"
     data-lang-view-details="<?= e(__('view_details', 'Details')); ?>"
     data-lang-add-to-cart="<?= e(__('add_to_cart', 'Add to Cart')); ?>"
     data-lang-sold-out="<?= e(__('out_of_stock', 'Sold Out')); ?>"
     data-lang-loading="<?= e(__('ai_loading', 'Analyzing flavor profiles & pairing desserts...')); ?>"
     data-lang-choose-again="<?= isJapanese() ? 'もう一度選ぶ' : 'Choose Again'; ?>"
+    data-lang-best-match="<?= isJapanese() ? '★ ベストマッチ' : '★ Best Match'; ?>"
+    data-lang-close-match="<?= isJapanese() ? '✦ 近いおすすめ' : '✦ Close Match'; ?>"
+    data-lang-show-all="<?= isJapanese() ? 'すべてのおすすめを見る' : 'Show All Recommendations'; ?>"
+    data-lang-close-match-notice="<?= isJapanese() ? '両方の条件に完全一致する商品が現在ないため、どちらかの条件に合う近いおすすめをご提案しています。' : 'No dessert matched both tags exactly, so here are our closest matches based on your selection.'; ?>"
     data-lang-no-match="<?= isJapanese() ? '条件に一致するデザートが見つかりませんでした。別の気分や味を選んでみてください！' : 'No desserts found matching this pairing. Try another mood or flavor!'; ?>">
     
     <div class="container ai-section-container">
@@ -407,20 +452,10 @@ if ($remainingSlots > 0) {
                 </label>
                 <div class="ai-pill-grid">
                     <?php
-                    $moods = [
-                        'happy' => __('mood_happy', 'Happy'),
-                        'sad' => __('mood_sad', 'Sad'),
-                        'stressed' => __('mood_stressed', 'Stressed'),
-                        'tired' => __('mood_tired', 'Tired'),
-                        'romantic' => __('mood_romantic', 'Romantic'),
-                        'celebrating' => __('mood_celebrating', 'Celebrating'),
-                        'relaxed' => __('mood_relaxed', 'Relaxed'),
-                        'energetic' => __('mood_energetic', 'Energetic')
-                    ];
                     $firstMood = true;
-                    foreach ($moods as $moodKey => $moodLabel): ?>
-                        <button type="button" class="ai-pill ai-mood-pill <?= $firstMood ? 'active' : ''; ?>" data-mood="<?= $moodKey; ?>">
-                            <?= e($moodLabel); ?>
+                    foreach ($dynamicFeelingTags as $feelingTag): ?>
+                        <button type="button" class="ai-pill ai-mood-pill <?= $firstMood ? 'active' : ''; ?>" data-mood="<?= e($feelingTag['slug']); ?>">
+                            <?= e(getLocalizedTagName($feelingTag)); ?>
                         </button>
                     <?php $firstMood = false; endforeach; ?>
                 </div>
@@ -434,20 +469,10 @@ if ($remainingSlots > 0) {
                 </label>
                 <div class="ai-pill-grid">
                     <?php
-                    $tastes = [
-                        'cake' => __('taste_cake', 'Cake'),
-                        'chocolate' => __('taste_chocolate', 'Chocolate'),
-                        'fruit' => __('taste_fruit', 'Fruit'),
-                        'creamy' => __('taste_creamy', 'Creamy'),
-                        'cookie' => __('taste_cookie', 'Cookie'),
-                        'pudding' => __('taste_pudding', 'Pudding'),
-                        'very_sweet' => __('taste_very_sweet', 'Very Sweet'),
-                        'light_sweetness' => __('taste_light_sweetness', 'Light Sweetness')
-                    ];
                     $firstTaste = true;
-                    foreach ($tastes as $tasteKey => $tasteLabel): ?>
-                        <button type="button" class="ai-pill ai-taste-pill <?= $firstTaste ? 'active' : ''; ?>" data-taste="<?= $tasteKey; ?>">
-                            <?= e($tasteLabel); ?>
+                    foreach ($dynamicFlavorTags as $flavorTag): ?>
+                        <button type="button" class="ai-pill ai-taste-pill <?= $firstTaste ? 'active' : ''; ?>" data-taste="<?= e($flavorTag['slug']); ?>">
+                            <?= e(getLocalizedTagName($flavorTag)); ?>
                         </button>
                     <?php $firstTaste = false; endforeach; ?>
                 </div>

@@ -253,6 +253,12 @@ require_once __DIR__ . '/../includes/header.php';
                                                         <?php endif; ?>
                                                     </span>
                                                 </div>
+                                            <?php elseif ($unitDisc > 0): ?>
+                                                <div style="margin-top:4px;">
+                                                    <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.72rem; padding:2px 8px; font-weight:700;">
+                                                        ✨ <?= e(__('special_offers_badge', 'Smart Offer')); ?> (-<?= (int)$item['discount_percent']; ?>% OFF)
+                                                    </span>
+                                                </div>
                                             <?php endif; ?>
                                             <?php if (!empty($item['customization_summary'])): ?>
                                                 <div class="cart-item-custom-list">
