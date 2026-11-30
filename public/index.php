@@ -346,7 +346,7 @@ if ($remainingSlots > 0) {
                                     <input type="hidden" name="action" value="add">
                                     <input type="hidden" name="product_id" value="<?= $spItem['id']; ?>">
                                     <input type="hidden" name="quantity" value="1">
-                                    <?php if ($disc['is_eligible']): ?>
+                                    <?php if (!empty($spPricing['is_on_sale'])): ?>
                                         <input type="hidden" name="is_special_offer" value="1">
                                     <?php endif; ?>
                                     <button type="submit" class="product-card-btn product-card-btn-cart">
