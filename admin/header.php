@@ -150,7 +150,7 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         </ul>
 
         <div style="display:flex; align-items:center; gap:14px; font-size:0.85rem;">
-            <a href="../public/index.php" target="_blank" style="color:#E7B6BC;">🌐 View Storefront &rarr;</a>
+            <a href="../public/index.php" target="_blank" style="color:#E7B6BC;">View Storefront &rarr;</a>
             <span style="color:#776063;">|</span>
             <a href="logout.php" style="color:#FFF; font-weight:600;">Log Out</a>
         </div>

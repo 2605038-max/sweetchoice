@@ -95,7 +95,7 @@ $orders = $ordersStmt->fetchAll();
         <!-- Customer & Schedule Breakdown -->
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:24px; font-size:0.95rem;">
             <div style="background:#FFFDFD; border:1px solid var(--color-border); padding:16px; border-radius:var(--radius-sm);">
-                <h4 style="color:var(--color-deep-plum); margin-bottom:10px;">👤 Customer Contact</h4>
+                <h4 style="color:var(--color-deep-plum); margin-bottom:10px;">Customer Contact</h4>
                 <p><strong>Name:</strong> <?= e($selectedOrder['customer_name']); ?></p>
                 <p><strong>Email:</strong> <?= e($selectedOrder['customer_email']); ?></p>
                 <p><strong>Phone:</strong> <?= e($selectedOrder['customer_phone']); ?></p>
@@ -107,7 +107,7 @@ $orders = $ordersStmt->fetchAll();
 
             <div style="background:#FFFDFD; border:1px solid var(--color-border); padding:16px; border-radius:var(--radius-sm);">
                 <h4 style="color:var(--color-deep-plum); margin-bottom:10px;">
-                    <?= $isDelivery ? '🚚 Delivery Details' : ($isDineIn ? '🍰 Dine-in (店内) Details' : '🏬 Store Pickup Details'); ?>
+                    <?= $isDelivery ? 'Delivery Details' : ($isDineIn ? 'Dine-in (店内) Details' : 'Store Pickup Details'); ?>
                 </h4>
                 <p><strong>Fulfillment Method:</strong> <?= e(formatFulfillmentLabel($fType)); ?></p>
                 <?php if ($isDineIn): ?>
@@ -148,7 +148,7 @@ $orders = $ordersStmt->fetchAll();
                             <strong><?= e($item['product_name']); ?></strong>
                             <?php if (!empty($item['discount_amount']) && $item['discount_amount'] > 0): ?>
                                 <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.75rem; padding:2px 6px; margin-left:4px;">
-                                    🌸 Pairing Discount (-<?= formatPrice($item['discount_amount']); ?>)
+                                    Pairing Discount (-<?= formatPrice($item['discount_amount']); ?>)
                                 </span>
                             <?php endif; ?>
                             <?php if ($item['customization_summary']): ?>

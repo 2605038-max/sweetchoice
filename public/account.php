@@ -113,7 +113,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div>
             <!-- Profile Info Form -->
             <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:26px; box-shadow:var(--shadow-sm); margin-bottom:26px;">
-                <h3 style="font-size:1.2rem; margin-bottom:18px;">👤 <?= e(__('profile_info', 'Profile Details')); ?></h3>
+                <h3 style="font-size:1.2rem; margin-bottom:18px;"><?= e(__('profile_info', 'Profile Details')); ?></h3>
 
                 <?php if ($profileMsg): ?>
                     <div class="alert alert-success"><?= e($profileMsg); ?></div>

@@ -22,19 +22,19 @@ const MINIGAME_MAX_ADS = 2;
 const MINIGAME_DEMO_AD_SECONDS = 5;
 
 /**
- * Calculate all cart totals strictly from live MySQL product prices and quantities.
+ * Calculate all cart totals strictly from live MySQL product pricing (Individual Special Offers)
+ * and strict Pairing Bundle rules (requiring BOTH paired products in the cart).
  *
- * Eligibility rule:
- *   eligible_product_subtotal = SUM(products.price * cart_items.quantity)
- *   Excludes: customization_price, delivery_fee, service_fee, pairing discounts.
+ * Single source of truth used identically by cart.php, checkout-game.php, and checkout.php.
  */
 function calculateCartTotals(PDO $pdo, int $cartId): array {
-    // Revalidate pairing discounts against live inventory first
-    revalidateCartPairingDiscounts($pdo, $cartId);
+    // Revalidate pairing bundle discounts strictly against current cart contents
+    $bundleEval = revalidateCartPairingDiscounts($pdo, $cartId);
 
     $stmt = $pdo->prepare("
-        SELECT ci.*, p.name_en, p.name_ja, p.price, p.image, p.stock, p.availability,
-               c.name_en AS category_name_en, c.name_ja AS category_name_ja,
+        SELECT ci.*, p.name_en, p.name_ja, p.price, p.sale_price, p.is_special_offer,
+               p.sale_starts_at, p.sale_ends_at, p.image, p.stock, p.availability,
+               c.slug AS category_slug, c.name_en AS category_name_en, c.name_ja AS category_name_ja,
                parent_p.name_en AS parent_name_en, parent_p.name_ja AS parent_name_ja
         FROM cart_items ci
         JOIN products p ON ci.product_id = p.id
@@ -46,25 +46,53 @@ function calculateCartTotals(PDO $pdo, int $cartId): array {
     $stmt->execute([$cartId]);
     $items = $stmt->fetchAll();
 
+    $originalProductSubtotal = 0;
+    $individualSaleSavings = 0;
     $eligibleProductSubtotal = 0;
     $pairingDiscountTotal = 0;
     $customizationTotal = 0;
     $hasStockIssue = false;
 
-    foreach ($items as $item) {
+    foreach ($items as &$item) {
+        $rowId = (int)$item['id'];
         $qty = max(1, (int)$item['quantity']);
-        $unitPrice = (int)$item['price'];
-        $unitDisc = (int)($item['discount_amount'] ?? 0);
+        $pricing = getProductPricing($item);
+        $unitOriginal = $pricing['original_price'];
+        $unitSelling = $pricing['current_price'];
         $unitCustom = (int)($item['customization_price'] ?? 0);
 
-        $eligibleProductSubtotal += ($unitPrice * $qty);
-        $pairingDiscountTotal += ($unitDisc * $qty);
+        $alloc = $bundleEval['item_allocations'][$rowId] ?? null;
+        $lineBundleDiscount = $alloc ? (int)$alloc['discount_total'] : 0;
+        $bundleMatchedQty = $alloc ? (int)$alloc['matched_qty'] : 0;
+        $bundlePct = $alloc ? (int)$alloc['discount_percent'] : 0;
+
+        $lineGrossAtSelling = ($unitSelling + $unitCustom) * $qty;
+        $lineSubtotal = max(0, $lineGrossAtSelling - $lineBundleDiscount);
+
+        $item['pricing'] = $pricing;
+        $item['original_unit_price'] = $unitOriginal;
+        $item['selling_unit_price'] = $unitSelling;
+        $item['is_on_sale'] = $pricing['is_on_sale'];
+        $item['sale_discount_amount'] = $pricing['sale_discount_amount'];
+        $item['sale_discount_percent'] = $pricing['sale_discount_percent'];
+        $item['bundle_matched_qty'] = $bundleMatchedQty;
+        $item['bundle_discount_total'] = $lineBundleDiscount;
+        $item['bundle_discount_percent'] = $bundlePct;
+        $item['bundle_partner_name_en'] = $alloc ? $alloc['partner_name_en'] : null;
+        $item['bundle_partner_name_ja'] = $alloc ? $alloc['partner_name_ja'] : null;
+        $item['line_subtotal'] = $lineSubtotal;
+
+        $originalProductSubtotal += ($unitOriginal * $qty);
+        $individualSaleSavings += ($pricing['sale_discount_amount'] * $qty);
+        $eligibleProductSubtotal += ($unitSelling * $qty);
+        $pairingDiscountTotal += $lineBundleDiscount;
         $customizationTotal += ($unitCustom * $qty);
 
         if ($item['availability'] === 'sold_out' || (int)$item['stock'] < $qty || (int)$item['stock'] <= 0) {
             $hasStockIssue = true;
         }
     }
+    unset($item);
 
     $effectiveProductSubtotal = max(0, $eligibleProductSubtotal - $pairingDiscountTotal);
     $serviceFee = 0;
@@ -73,8 +101,11 @@ function calculateCartTotals(PDO $pdo, int $cartId): array {
 
     return [
         'items' => $items,
+        'original_product_subtotal' => $originalProductSubtotal,
+        'individual_sale_savings' => $individualSaleSavings,
         'eligible_product_subtotal' => $eligibleProductSubtotal,
         'pairing_discount_total' => $pairingDiscountTotal,
+        'applied_bundles' => $bundleEval['applied_bundles'] ?? [],
         'effective_product_subtotal' => $effectiveProductSubtotal,
         'customization_total' => $customizationTotal,
         'service_fee' => $serviceFee,

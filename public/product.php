@@ -82,7 +82,8 @@ $pageTitle = getLocalized($product, 'name');
 require_once __DIR__ . '/../includes/header.php';
 
 $isFavorited = isProductFavorited($pdo, $productId);
-$isSoldOut = ($product['availability'] === 'sold_out');
+$isSoldOut = ($product['availability'] === 'sold_out' || (int)$product['stock'] <= 0);
+$productPricing = getProductPricing($product);
 ?>
 
 <div class="container" style="padding: 40px 20px;">
@@ -119,7 +120,23 @@ $isSoldOut = ($product['availability'] === 'sold_out');
             <h1><?= e(getLocalized($product, 'name')); ?></h1>
 
             <div class="price-stock-row">
-                <div class="detail-price" id="dynamic-total-price"><?= formatPrice($product['price']); ?></div>
+                <div>
+                    <?php if ($productPricing['is_on_sale']): ?>
+                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+                            <span class="badge badge-discount">-<?= $productPricing['sale_discount_percent']; ?>% OFF</span>
+                            <span class="badge badge-promo"><?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?></span>
+                            <span style="font-size:0.95rem; text-decoration:line-through; color:var(--color-secondary-text);">
+                                <?= formatPrice($productPricing['original_price']); ?>
+                            </span>
+                            <span style="font-size:0.84rem; color:#2E7D32; font-weight:700;">
+                                (-<?= formatPrice($productPricing['sale_discount_amount']); ?>)
+                            </span>
+                        </div>
+                        <div class="detail-price price-discounted" id="dynamic-total-price"><?= formatPrice($productPricing['current_price']); ?></div>
+                    <?php else: ?>
+                        <div class="detail-price" id="dynamic-total-price"><?= formatPrice($productPricing['current_price']); ?></div>
+                    <?php endif; ?>
+                </div>
                 <div style="font-size:0.9rem; color:var(--color-secondary-text);">
                     <?php if ($isSoldOut): ?>
                         <span style="color:var(--color-danger); font-weight:700;"><?= e(__('out_of_stock', 'Sold Out')); ?></span>
@@ -136,7 +153,7 @@ $isSoldOut = ($product['availability'] === 'sold_out');
             <!-- Ingredients -->
             <?php if (!empty($ingredients)): ?>
                 <div class="ingredients-box">
-                    <div class="box-title">🌿 <?= e(__('ingredients_heading', 'Artisanal Ingredients')); ?></div>
+                    <div class="box-title"><?= e(__('ingredients_heading', 'Artisanal Ingredients')); ?></div>
                     <div class="ingredient-tags">
                         <?php foreach ($ingredients as $ing): ?>
                             <span class="ingredient-tag"><?= e(isJapanese() ? $ing['ingredient_ja'] : $ing['ingredient_en']); ?></span>
@@ -166,7 +183,7 @@ $isSoldOut = ($product['availability'] === 'sold_out');
             </div>
 
             <!-- Order & Customization Form -->
-            <form action="cart.php" method="POST" id="product-order-form" data-base-price="<?= $product['price']; ?>">
+            <form action="cart.php" method="POST" id="product-order-form" data-base-price="<?= $productPricing['current_price']; ?>">
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="product_id" value="<?= $productId; ?>">
 
@@ -212,7 +229,7 @@ $isSoldOut = ($product['availability'] === 'sold_out');
                             <button type="button" class="qty-btn qty-plus" aria-label="Increase">+</button>
                         </div>
                         <button type="submit" class="btn btn-primary btn-lg" style="flex:1;">
-                            🛒 <?= e(__('add_to_cart', 'Add to Cart')); ?>
+                            <?= e(__('add_to_cart', 'Add to Cart')); ?>
                         </button>
                     <?php else: ?>
                         <button type="button" class="btn btn-secondary btn-lg btn-block" disabled style="opacity:0.6; cursor:not-allowed;">
@@ -230,27 +247,36 @@ $isSoldOut = ($product['availability'] === 'sold_out');
             <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; margin-bottom:24px;">
                 <div>
                     <span class="badge" style="background:#FFE6EB; color:#C44569; font-weight:700; margin-bottom:8px; display:inline-block; font-size:0.78rem; letter-spacing:0.5px;">
-                        🌸 <?= e(__('pairing_section_badge', 'PERFECT PAIRING')); ?>
+                        <?= e(__('pairing_section_badge', 'PERFECT PAIRING')); ?>
                     </span>
                     <h2 style="font-size:1.6rem; color:var(--color-deep-text); margin:0 0 6px 0;">
-                        <?= $isCurrentDrink ? e(__('pairing_desserts_title', 'Recommended Desserts for This Drink')) : e(__('pairing_drinks_title', 'Recommended Drinks for This Dessert')); ?>
+                        <?= $isCurrentDrink ? e(__('pairing_desserts_title', 'Recommended Cakes for This Drink')) : e(__('pairing_drinks_title', 'Recommended Drinks for This Cake')); ?>
                     </h2>
-                    <p style="color:var(--color-secondary-text); font-size:0.92rem; margin:0;">
-                        <?= $isCurrentDrink ? e(__('pairing_desserts_subtitle', 'Pair your favorite drink with one of our handcrafted confections.')) : e(__('pairing_drinks_subtitle', 'Enhance your dessert experience with our chef-selected beverage pairings.')); ?>
+                    <p style="color:var(--color-secondary-text); font-size:0.92rem; margin:0 0 6px 0;">
+                        <?= $isCurrentDrink ? e(__('pairing_desserts_subtitle', 'Curated cakes crafted to pair with this drink. Add both to your cart to unlock the bundle discount.')) : e(__('pairing_drinks_subtitle', 'Curated beverages that complement this cake. Add both to your cart to unlock the bundle discount.')); ?>
+                    </p>
+                    <p style="color:#8B4A59; font-size:0.82rem; font-weight:600; margin:0;">
+                        <?= e(__('pairing_bundle_rule_hint', 'Bundle discount applies automatically when both paired items are in your cart.')); ?>
                     </p>
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:20px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(265px, 1fr)); gap:20px;">
                 <?php foreach ($pairings as $paired): 
                     $isPairedFav = isProductFavorited($pdo, (int)$paired['id']);
+                    $pairedPricing = $paired['pricing'] ?? getProductPricing($paired);
+                    $bundleInfo = $paired['bundle'] ?? ['is_eligible' => false, 'discount_amount' => 0, 'discount_percent' => 0, 'bundle_total' => 0];
+                    $pairNote = isJapanese() ? ($paired['pairing_note_ja'] ?? '') : ($paired['pairing_note_en'] ?? '');
                 ?>
-                    <div class="product-card" style="display:flex; flex-direction:column; justify-content:space-between; border-color:<?= $paired['is_eligible_discount'] ? 'var(--color-dusty-rose)' : 'var(--color-border)'; ?>;">
+                    <div class="product-card" style="display:flex; flex-direction:column; justify-content:space-between; border-color:<?= !empty($bundleInfo['is_eligible']) ? 'var(--color-dusty-rose)' : 'var(--color-border)'; ?>;">
                         <div class="product-img-wrapper" style="position:relative;">
                             <div class="product-badges">
-                                <?php if ($paired['is_eligible_discount']): ?>
-                                    <span class="badge" style="background:#FF477E; color:#FFFFFF; font-weight:700; font-size:0.75rem; box-shadow:0 2px 6px rgba(255,71,126,0.3);">
-                                        <?= sprintf(e(__('pairing_discount_badge', '%d%% OFF')), $paired['discount_percent']); ?>
+                                <?php if ($pairedPricing['is_on_sale']): ?>
+                                    <span class="badge badge-discount">-<?= $pairedPricing['sale_discount_percent']; ?>% OFF</span>
+                                <?php endif; ?>
+                                <?php if (!empty($bundleInfo['is_eligible'])): ?>
+                                    <span class="badge" style="background:#FF477E; color:#FFFFFF; font-weight:700; font-size:0.72rem; box-shadow:0 2px 6px rgba(255,71,126,0.3);">
+                                        <?= sprintf(e(__('pairing_bundle_badge', 'Bundle: Save %s')), formatPrice($bundleInfo['discount_amount'])); ?>
                                     </span>
                                 <?php endif; ?>
                                 <?= renderAvailabilityBadge($paired['availability']); ?>
@@ -269,43 +295,66 @@ $isSoldOut = ($product['availability'] === 'sold_out');
                                 <h3 class="product-title" style="font-size:1.05rem; margin:4px 0 8px 0; font-weight:600;">
                                     <a href="product.php?id=<?= $paired['id']; ?>"><?= e(getLocalized($paired, 'name')); ?></a>
                                 </h3>
-                                <?php if (!empty($paired['description_en'])): ?>
-                                    <p class="product-desc" style="font-size:0.85rem; color:var(--color-secondary-text); margin-bottom:12px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
+                                <?php if (!empty($pairNote)): ?>
+                                    <p style="font-size:0.82rem; color:#7A3D4D; background:#FDF3F5; border-left:3px solid var(--color-dusty-rose); padding:6px 10px; border-radius:4px; margin-bottom:10px; line-height:1.45;">
+                                        <?= e($pairNote); ?>
+                                    </p>
+                                <?php elseif (!empty($paired['description_en'])): ?>
+                                    <p class="product-desc" style="font-size:0.85rem; color:var(--color-secondary-text); margin-bottom:10px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">
                                         <?= e(getLocalized($paired, 'description')); ?>
                                     </p>
                                 <?php endif; ?>
+
+                                <?php if (!empty($bundleInfo['is_eligible'])): ?>
+                                    <div style="font-size:0.78rem; color:#2E7D32; font-weight:600; margin-bottom:6px;">
+                                        <?= isJapanese()
+                                            ? '2点合計 ' . formatPrice($bundleInfo['bundle_total']) . '（セット割 -' . formatPrice($bundleInfo['discount_amount']) . '）'
+                                            : 'Pair total: ' . formatPrice($bundleInfo['bundle_total']) . ' (Save ' . formatPrice($bundleInfo['discount_amount']) . ' together)'; ?>
+                                    </div>
+                                <?php endif; ?>
                             </div>
 
-                            <div class="product-footer" style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--color-border-light); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                                <div>
-                                    <?php if ($paired['is_eligible_discount']): ?>
-                                        <div style="font-size:0.8rem; text-decoration:line-through; color:var(--color-secondary-text);">
-                                            <?= formatPrice($paired['original_price']); ?>
-                                        </div>
-                                        <div style="font-size:1.15rem; font-weight:700; color:#D6336C;">
-                                            <?= formatPrice($paired['discounted_price']); ?>
-                                        </div>
-                                    <?php else: ?>
-                                        <div style="font-size:1.15rem; font-weight:700; color:var(--color-deep-plum);">
-                                            <?= formatPrice($paired['price']); ?>
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
+                            <div class="product-footer" style="margin-top:10px; padding-top:12px; border-top:1px dashed var(--color-border-light); display:flex; flex-direction:column; gap:10px;">
+                                <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
+                                    <div>
+                                        <?php if ($pairedPricing['is_on_sale']): ?>
+                                            <span style="font-size:0.8rem; text-decoration:line-through; color:var(--color-secondary-text); margin-right:4px;">
+                                                <?= formatPrice($pairedPricing['original_price']); ?>
+                                            </span>
+                                            <span style="font-size:1.15rem; font-weight:700; color:#D6336C;">
+                                                <?= formatPrice($pairedPricing['current_price']); ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span style="font-size:1.15rem; font-weight:700; color:var(--color-deep-plum);">
+                                                <?= formatPrice($pairedPricing['current_price']); ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
 
-                                <div style="display:flex; align-items:center; gap:6px;">
-                                    <a href="product.php?id=<?= $paired['id']; ?>" class="btn btn-secondary btn-sm" style="padding:6px 10px; font-size:0.8rem;">
+                                    <a href="product.php?id=<?= $paired['id']; ?>" class="btn btn-secondary btn-sm" style="padding:5px 10px; font-size:0.78rem;">
                                         <?= e(__('view_details', 'Details')); ?>
                                     </a>
-                                    <form action="cart.php" method="POST" style="margin:0; display:inline-flex;">
+                                </div>
+
+                                <div style="display:flex; gap:6px; width:100%;">
+                                    <form action="cart.php" method="POST" style="margin:0; flex:1;">
                                         <input type="hidden" name="action" value="add">
                                         <input type="hidden" name="product_id" value="<?= $paired['id']; ?>">
-                                        <input type="hidden" name="parent_product_id" value="<?= $productId; ?>">
-                                        <input type="hidden" name="is_pairing" value="1">
                                         <input type="hidden" name="quantity" value="1">
-                                        <button type="submit" class="btn btn-primary btn-sm" style="padding:6px 12px; font-size:0.8rem;">
-                                            <?= $paired['is_eligible_discount'] ? e(__('pairing_add_pairing', '+ Add Pairing')) : e(__('quick_add', 'Add')); ?>
+                                        <button type="submit" class="btn btn-secondary btn-sm btn-block" style="font-size:0.78rem; padding:0 8px;">
+                                            <?= e(__('pairing_add_pairing', '+ Add to Cart')); ?>
                                         </button>
                                     </form>
+                                    <?php if (!$isSoldOut): ?>
+                                        <form action="cart.php" method="POST" style="margin:0; flex:1;">
+                                            <input type="hidden" name="action" value="add_bundle">
+                                            <input type="hidden" name="product_id" value="<?= $productId; ?>">
+                                            <input type="hidden" name="paired_product_id" value="<?= $paired['id']; ?>">
+                                            <button type="submit" class="btn btn-primary btn-sm btn-block" style="font-size:0.78rem; padding:0 8px;">
+                                                <?= e(__('pairing_add_bundle', '+ Add Both (Bundle)')); ?>
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>

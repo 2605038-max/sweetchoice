@@ -375,17 +375,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                     (order_item_id, group_name, option_name, price_extra) VALUES (?, ?, ?, ?)");
 
                 foreach ($freshTotals['items'] as $cItem) {
-                    $unitDisc = (int)($cItem['discount_amount'] ?? 0);
-                    $unitFinalPrice = max(0, (int)$cItem['price'] - $unitDisc);
-                    $lineSubtotal = ($unitFinalPrice + (int)$cItem['customization_price']) * (int)$cItem['quantity'];
+                    $origUnitPrice = (int)($cItem['original_unit_price'] ?? $cItem['price']);
+                    $sellingUnitPrice = (int)($cItem['selling_unit_price'] ?? $cItem['price']);
+                    $lineBundleDisc = (int)($cItem['bundle_discount_total'] ?? 0);
+                    $lineSubtotal = (int)($cItem['line_subtotal'] ?? max(0, (($sellingUnitPrice + (int)$cItem['customization_price']) * (int)$cItem['quantity']) - $lineBundleDisc));
 
                     $itemInsert->execute([
                         $orderId,
                         $cItem['product_id'],
                         $cItem['name_en'],
-                        $unitFinalPrice,
-                        $cItem['price'],
-                        $unitDisc,
+                        $sellingUnitPrice,
+                        $origUnitPrice,
+                        $lineBundleDisc,
                         $cItem['pairing_product_id'] ?? null,
                         $cItem['quantity'],
                         $cItem['customization_summary'],
@@ -472,11 +473,11 @@ require_once __DIR__ . '/../includes/header.php';
 
     <?php if ($gameDiscountAmount > 0): ?>
         <div class="alert alert-success" style="margin-bottom:20px;">
-            🎉 <strong><?= e(__('minigame_congrats_discount', 'Congratulations! You earned a ¥200 discount!')); ?></strong>
+            <strong><?= e(__('minigame_congrats_discount', 'Congratulations! You earned a ¥200 discount!')); ?></strong>
         </div>
     <?php elseif (!$isMinigameEligible): ?>
         <div class="alert alert-info" style="margin-bottom:20px;">
-            ℹ️ <?= e(__('minigame_not_qualified_msg', 'Your order does not meet the ¥3,000 minimum purchase requirement (product subtotal only).')); ?>
+            <?= e(__('minigame_not_qualified_msg', 'Your order does not meet the ¥3,000 minimum purchase requirement (product subtotal only).')); ?>
         </div>
     <?php endif; ?>
 
@@ -514,27 +515,27 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- 1. Fulfillment Options (Dine-in, Store Pickup, Local Delivery) -->
                 <div class="checkout-card">
                     <h3 class="checkout-card-title">
-                        📦 <?= e(__('fulfillment_choice', 'Fulfillment Option')); ?> <span style="color:var(--color-danger);">*</span>
+                        <?= e(__('fulfillment_choice', 'Fulfillment Option')); ?> <span style="color:var(--color-danger);">*</span>
                     </h3>
 
                     <div class="fulfillment-tabs fulfillment-tabs-3" role="radiogroup" aria-label="<?= e(__('fulfillment_choice', 'Fulfillment Option')); ?>">
                         <label class="tab-btn fulfillment-option-card <?= $selectedFulfillment === 'dine_in' ? 'active' : ''; ?>" id="tab-dine-in" data-fulfillment="dine_in">
                             <input type="radio" name="fulfillment_type" value="dine_in" class="fulfillment-radio" <?= $selectedFulfillment === 'dine_in' ? 'checked' : ''; ?>>
-                            <div class="tab-btn-title">🍰 <?= e(__('dine_in_option', 'Dine-in (店内)')); ?></div>
+                            <div class="tab-btn-title"><?= e(__('dine_in_option', 'Dine-in (店内)')); ?></div>
                             <div class="tab-btn-desc"><?= e(__('dine_in_desc', 'Enjoy freshly crafted desserts in our Ginza salon with zero service or delivery fees.')); ?></div>
                             <div class="tab-btn-fee-badge tab-fee-free"><?= isJapanese() ? 'サービス料 ¥0' : 'No Service Fee'; ?></div>
                         </label>
 
                         <label class="tab-btn fulfillment-option-card <?= $selectedFulfillment === 'pickup' ? 'active' : ''; ?>" id="tab-pickup" data-fulfillment="pickup">
                             <input type="radio" name="fulfillment_type" value="pickup" class="fulfillment-radio" <?= $selectedFulfillment === 'pickup' ? 'checked' : ''; ?>>
-                            <div class="tab-btn-title">🏬 <?= e(__('pickup_option', 'Store Pickup')); ?></div>
+                            <div class="tab-btn-title"><?= e(__('pickup_option', 'Store Pickup')); ?></div>
                             <div class="tab-btn-desc"><?= e(__('pickup_desc', 'Pick up your freshly packaged order at our Ginza boutique with zero service or delivery fees.')); ?></div>
                             <div class="tab-btn-fee-badge tab-fee-free"><?= isJapanese() ? 'サービス料 ¥0' : 'No Service Fee'; ?></div>
                         </label>
 
                         <label class="tab-btn fulfillment-option-card <?= $selectedFulfillment === 'delivery' ? 'active' : ''; ?>" id="tab-delivery" data-fulfillment="delivery">
                             <input type="radio" name="fulfillment_type" value="delivery" class="fulfillment-radio" <?= $selectedFulfillment === 'delivery' ? 'checked' : ''; ?>>
-                            <div class="tab-btn-title">🚚 <?= e(__('delivery_option', 'Local Delivery')); ?></div>
+                            <div class="tab-btn-title"><?= e(__('delivery_option', 'Local Delivery')); ?></div>
                             <div class="tab-btn-desc"><?= e(__('delivery_desc', 'Hand-delivered to your door in temperature-controlled confectionery bags.')); ?></div>
                             <div class="tab-btn-fee-badge tab-fee-delivery">+<?= formatPrice($configuredServiceFee); ?> <?= isJapanese() ? 'サービス料 & 配送料' : 'Service & Delivery Fee'; ?></div>
                         </label>
@@ -543,11 +544,11 @@ require_once __DIR__ . '/../includes/header.php';
                     <!-- Dine-in Details Section -->
                     <div id="dine-in-details-section" class="fulfillment-details-panel" style="display:<?= $selectedFulfillment === 'dine_in' ? 'block' : 'none'; ?>;">
                         <h4 class="fulfillment-details-heading">
-                            🍰 <?= e(__('dine_in_details', 'Dine-in Details')); ?>
+                            <?= e(__('dine_in_details', 'Dine-in Details')); ?>
                         </h4>
                         <div class="dine-in-info-box">
                             <p style="margin-bottom:6px;">
-                                📍 <strong>Sweet Choice Ginza Boutique Café</strong> &mdash; Ginza 4-2-11, Chuo-ku, Tokyo
+                                <strong>Sweet Choice Ginza Boutique Café</strong> &mdash; Ginza 4-2-11, Chuo-ku, Tokyo
                             </p>
                             <p style="font-size:0.85rem; color:var(--color-secondary-text); margin:0;">
                                 <?= e(__('dine_in_location_note', 'Enjoy your order at our Ginza Boutique Café: Ginza 4-2-11, Chuo-ku, Tokyo. No service fee applies.')); ?>
@@ -558,7 +559,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <!-- Store Pickup Details Section -->
                     <div id="pickup-details-section" class="fulfillment-details-panel" style="display:<?= $selectedFulfillment === 'pickup' ? 'block' : 'none'; ?>;">
                         <h4 class="fulfillment-details-heading">
-                            🏬 <?= e(__('pickup_details', 'Pickup Date & Time')); ?>
+                            <?= e(__('pickup_details', 'Pickup Date & Time')); ?>
                         </h4>
                         <div class="form-row">
                             <div class="form-group">
@@ -579,14 +580,14 @@ require_once __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
                         <p style="font-size:0.82rem; color:var(--color-secondary-text); margin:0;">
-                            📍 <?= isJapanese() ? '受取店舗:' : 'Pickup Location:'; ?> <strong>Ginza 4-2-11, Chuo-ku, Tokyo (Sweet Choice Flagship)</strong>
+                            <?= isJapanese() ? '受取店舗:' : 'Pickup Location:'; ?> <strong>Ginza 4-2-11, Chuo-ku, Tokyo (Sweet Choice Flagship)</strong>
                         </p>
                     </div>
 
                     <!-- Local Delivery Details Section -->
                     <div id="delivery-details-section" class="fulfillment-details-panel" style="display:<?= $selectedFulfillment === 'delivery' ? 'block' : 'none'; ?>;">
                         <h4 class="fulfillment-details-heading">
-                            🚚 <?= e(__('delivery_details', 'Delivery Details & Address')); ?>
+                            <?= e(__('delivery_details', 'Delivery Details & Address')); ?>
                         </h4>
                         <div class="form-row">
                             <div class="form-group">
@@ -639,7 +640,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <!-- 2. Customer Contact Information -->
                 <div class="checkout-card">
-                    <h3 class="checkout-card-title">👤 <?= e(__('customer_info', 'Customer Information')); ?></h3>
+                    <h3 class="checkout-card-title"><?= e(__('customer_info', 'Customer Information')); ?></h3>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label" for="customer-name"><?= e(__('full_name', 'Full Name')); ?> *</label>
@@ -663,12 +664,12 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- 3. Dynamic Payment Method Section -->
                 <div class="checkout-card" style="margin-bottom:0;">
                     <h3 class="checkout-card-title">
-                        💳 <?= e(__('payment_section', 'Payment Method')); ?> <span style="color:var(--color-danger);">*</span>
+                        <?= e(__('payment_section', 'Payment Method')); ?> <span style="color:var(--color-danger);">*</span>
                     </h3>
 
                     <!-- Prompt shown when no fulfillment option is selected yet -->
                     <div id="payment-select-fulfillment-msg" class="checkout-info-banner" style="display:<?= empty($selectedFulfillment) ? 'block' : 'none'; ?>;">
-                        ℹ️ <?= e(__('select_fulfillment_prompt', 'Please select a fulfillment option above to view available payment methods.')); ?>
+                        <?= e(__('select_fulfillment_prompt', 'Please select a fulfillment option above to view available payment methods.')); ?>
                     </div>
 
                     <!-- Payment Method Options List -->
@@ -700,13 +701,13 @@ require_once __DIR__ . '/../includes/header.php';
 
                         <!-- Clear helper note when Cash is not available (Store Pickup / Local Delivery) -->
                         <div id="cash-unavailable-note" class="checkout-subtle-note" style="display:<?= in_array($selectedFulfillment, ['pickup', 'delivery'], true) ? 'block' : 'none'; ?>;">
-                            ℹ️ <?= e(__('cash_dine_in_only_note', 'Cash payment is only available for Dine-in (店内) orders.')); ?>
+                            <?= e(__('cash_dine_in_only_note', 'Cash payment is only available for Dine-in (店内) orders.')); ?>
                         </div>
                     </div>
 
                     <!-- Credit / Debit Card Form (Empty by default, NO pre-filled values, never saved to DB) -->
                     <div id="card-payment-form" class="payment-subpanel" style="display:<?= $selectedPaymentMethod === 'credit_card' ? 'block' : 'none'; ?>;">
-                        <h4 class="payment-subpanel-title">💳 <?= e(__('card_details_title', 'Credit / Debit Card Information')); ?></h4>
+                        <h4 class="payment-subpanel-title"><?= e(__('card_details_title', 'Credit / Debit Card Information')); ?></h4>
 
                         <div class="form-group">
                             <label class="form-label" for="cardholder-name"><?= e(__('cardholder_name', 'Cardholder Name')); ?> *</label>
@@ -760,13 +761,13 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
 
                         <div class="payment-security-note">
-                            🔒 <?= e(__('card_security_note', 'Demo checkout: Card details are validated only and are never stored in our database.')); ?>
+                            <?= e(__('card_security_note', 'Demo checkout: Card details are validated only and are never stored in our database.')); ?>
                         </div>
                     </div>
 
                     <!-- Online Payment Providers Panel (All 3 initially unselected) -->
                     <div id="online-payment-form" class="payment-subpanel" style="display:<?= $selectedPaymentMethod === 'online_pay' ? 'block' : 'none'; ?>;">
-                        <h4 class="payment-subpanel-title">📱 <?= e(__('online_payment_select_provider', 'Select Online Payment Provider')); ?> <span style="color:var(--color-danger);">*</span></h4>
+                        <h4 class="payment-subpanel-title"><?= e(__('online_payment_select_provider', 'Select Online Payment Provider')); ?> <span style="color:var(--color-danger);">*</span></h4>
 
                         <div class="demo-payment-disclaimer">
                             <strong><?= isJapanese() ? 'デモ表示:' : 'Demo Notice:'; ?></strong>
@@ -803,7 +804,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                     <!-- Cash Payment Info Panel (Dine-in only) -->
                     <div id="cash-payment-info" class="payment-subpanel" style="display:<?= ($selectedPaymentMethod === 'cash' && $selectedFulfillment === 'dine_in') ? 'block' : 'none'; ?>;">
-                        <h4 class="payment-subpanel-title">💴 <?= isJapanese() ? '現金払い（店内飲食）' : 'Cash Payment (Dine-in)'; ?></h4>
+                        <h4 class="payment-subpanel-title"><?= isJapanese() ? '現金払い（店内飲食）' : 'Cash Payment (Dine-in)'; ?></h4>
                         <p style="font-size:0.86rem; color:var(--color-secondary-text); margin:0;">
                             <?= isJapanese()
                                 ? 'お食事後に店内レジにて現金でお支払いください。サービス料はかかりません。'
@@ -812,7 +813,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
 
                     <div style="margin-top:14px; font-size:0.82rem; color:var(--color-secondary-text); background:#FFF8F0; padding:10px 14px; border-radius:var(--radius-sm); border-left:3px solid var(--color-warning);">
-                        ℹ️ <?= e(__('payment_simulation_note', 'Simulation Mode: Educational project. No real payment will be charged.')); ?>
+                        <?= e(__('payment_simulation_note', 'Simulation Mode: Educational project. No real payment will be charged.')); ?>
                     </div>
                 </div>
             </div>
@@ -839,25 +840,31 @@ require_once __DIR__ . '/../includes/header.php';
                     <!-- Mini items breakdown -->
                     <div style="margin-bottom:18px; max-height:220px; overflow-y:auto; padding-right:6px; border-top:1px solid var(--color-border-light); padding-top:12px;">
                         <?php foreach ($cartItems as $cItem):
-                            $unitDisc = (int)($cItem['discount_amount'] ?? 0);
-                            $unitNet = max(0, (int)$cItem['price'] - $unitDisc);
-                            $lineSub = ($unitNet + (int)$cItem['customization_price']) * (int)$cItem['quantity'];
+                            $isOnSale = !empty($cItem['is_on_sale']);
+                            $bundleDisc = (int)($cItem['bundle_discount_total'] ?? 0);
+                            $origLineGross = ((int)$cItem['original_unit_price'] + (int)$cItem['customization_price']) * (int)$cItem['quantity'];
+                            $lineSub = (int)$cItem['line_subtotal'];
                         ?>
                             <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.88rem;">
                                 <div>
                                     <strong><?= e(getLocalized($cItem, 'name')); ?></strong> &times; <?= $cItem['quantity']; ?>
-                                    <?php if ($unitDisc > 0): ?>
+                                    <?php if ($isOnSale): ?>
+                                        <span class="badge badge-discount" style="font-size:0.68rem; padding:1px 6px;">
+                                            -<?= (int)$cItem['sale_discount_percent']; ?>%
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if ($bundleDisc > 0): ?>
                                         <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.7rem; padding:1px 6px;">
-                                            🌸 <?= sprintf(e(__('pairing_discount_badge', '%d%% OFF')), $cItem['discount_percent']); ?>
+                                            <?= isJapanese() ? 'セット割' : 'Bundle'; ?> -<?= formatPrice($bundleDisc); ?>
                                         </span>
                                     <?php endif; ?>
                                     <?php if ($cItem['customization_summary']): ?>
                                         <div style="font-size:0.75rem; color:var(--color-secondary-text);"><?= e($cItem['customization_summary']); ?></div>
                                     <?php endif; ?>
                                 </div>
-                                <div style="font-weight:600;">
-                                    <?php if ($unitDisc > 0): ?>
-                                        <span style="text-decoration:line-through; font-size:0.75rem; color:#888; margin-right:4px;"><?= formatPrice(((int)$cItem['price'] + (int)$cItem['customization_price']) * (int)$cItem['quantity']); ?></span>
+                                <div style="font-weight:600; white-space:nowrap;">
+                                    <?php if ($origLineGross > $lineSub): ?>
+                                        <span style="text-decoration:line-through; font-size:0.75rem; color:#888; margin-right:4px;"><?= formatPrice($origLineGross); ?></span>
                                     <?php endif; ?>
                                     <?= formatPrice($lineSub); ?>
                                 </div>
@@ -870,9 +877,16 @@ require_once __DIR__ . '/../includes/header.php';
                         <span><?= formatPrice($productSubtotal); ?></span>
                     </div>
 
+                    <?php if (!empty($totals['individual_sale_savings']) && (int)$totals['individual_sale_savings'] > 0): ?>
+                        <div class="summary-row" style="color:var(--color-btn-primary); font-size:0.84rem; font-weight:600;">
+                            <span><?= isJapanese() ? '特別セール適用済みお得額' : 'Special Offer Savings Included'; ?>:</span>
+                            <span>-<?= formatPrice($totals['individual_sale_savings']); ?></span>
+                        </div>
+                    <?php endif; ?>
+
                     <?php if ($pairingDiscountTotal > 0): ?>
                         <div class="summary-row" style="color:#2E7D32; font-weight:600;">
-                            <span>🌸 <?= e(__('pairing_cart_discount_label', 'Pairing Discount')); ?>:</span>
+                            <span><?= e(__('pairing_cart_discount_label', 'Pairing Bundle Discount')); ?>:</span>
                             <span>-<?= formatPrice($pairingDiscountTotal); ?></span>
                         </div>
                     <?php endif; ?>
@@ -886,7 +900,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                     <?php if ($gameDiscountAmount > 0): ?>
                         <div class="summary-row" style="color:#2E7D32; font-weight:700; background:#EDF9EA; padding:6px 10px; border-radius:6px; margin:6px -10px;">
-                            <span>🎮 <?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?>:</span>
+                            <span><?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?>:</span>
                             <span>-<?= formatPrice($gameDiscountAmount); ?></span>
                         </div>
                     <?php endif; ?>
@@ -904,7 +918,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                     <div style="margin-top:24px;">
                         <button type="submit" class="btn btn-primary btn-block btn-lg" id="place-order-btn">
-                            🔒 <?= e(__('place_order', 'Place Order')); ?>
+                            <?= e(__('place_order', 'Place Order')); ?>
                         </button>
                     </div>
 

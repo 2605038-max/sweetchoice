@@ -43,6 +43,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
         $descEn = trim($_POST['description_en'] ?? '');
         $descJa = trim($_POST['description_ja'] ?? '');
         $price = max(0, (int)($_POST['price'] ?? 0));
+        $isSpecialOffer = !empty($_POST['is_special_offer']) ? 1 : 0;
+        $salePriceRaw = trim($_POST['sale_price'] ?? '');
+        $salePrice = ($salePriceRaw !== '' && is_numeric($salePriceRaw)) ? max(0, (int)$salePriceRaw) : null;
+        $saleStartsAtRaw = trim($_POST['sale_starts_at'] ?? '');
+        $saleEndsAtRaw = trim($_POST['sale_ends_at'] ?? '');
+        $saleStartsAt = $saleStartsAtRaw !== '' ? date('Y-m-d H:i:s', strtotime($saleStartsAtRaw)) : null;
+        $saleEndsAt = $saleEndsAtRaw !== '' ? date('Y-m-d H:i:s', strtotime($saleEndsAtRaw)) : null;
         $stock = max(0, (int)($_POST['stock'] ?? 0));
         $availability = in_array($_POST['availability'] ?? '', ['available', 'limited', 'sold_out'], true) ? $_POST['availability'] : 'available';
         $isPopular = !empty($_POST['is_popular']) ? 1 : 0;
@@ -58,6 +65,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
 
         if (empty($nameEn) || empty($nameJa) || $categoryId <= 0 || $price <= 0) {
             $errors[] = 'Please fill in English Name, Japanese Name, Category, and valid JPY Price.';
+        }
+
+        if ($isSpecialOffer && ($salePrice === null || $salePrice <= 0 || $salePrice >= $price)) {
+            $errors[] = 'Special Offer Sale Price must be greater than ¥0 and lower than the Original Price.';
+        }
+        if (!$isSpecialOffer) {
+            $salePrice = null;
+            $saleStartsAt = null;
+            $saleEndsAt = null;
         }
 
 
@@ -84,17 +100,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
 
 
                     $ins = $pdo->prepare("INSERT INTO products 
-                        (category_id, name_en, name_ja, slug, description_en, description_ja, price, image, stock, availability, is_popular, tags, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-                    $ins->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $imageFilename, $stock, $availability, $isPopular, $tags]);
+                        (category_id, name_en, name_ja, slug, description_en, description_ja, price, sale_price, is_special_offer, sale_starts_at, sale_ends_at, image, stock, availability, is_popular, tags, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+                    $ins->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $salePrice, $isSpecialOffer, $saleStartsAt, $saleEndsAt, $imageFilename, $stock, $availability, $isPopular, $tags]);
                     $productId = (int)$pdo->lastInsertId();
                     setFlash('success', "New dessert '{$nameEn}' added successfully!");
                 } else {
                     $upd = $pdo->prepare("UPDATE products SET 
                         category_id = ?, name_en = ?, name_ja = ?, slug = ?, description_en = ?, description_ja = ?, 
-                        price = ?, image = ?, stock = ?, availability = ?, is_popular = ?, tags = ?, updated_at = NOW() 
+                        price = ?, sale_price = ?, is_special_offer = ?, sale_starts_at = ?, sale_ends_at = ?, image = ?, stock = ?, availability = ?, is_popular = ?, tags = ?, updated_at = NOW() 
                         WHERE id = ?");
-                    $upd->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $imageFilename, $stock, $availability, $isPopular, $tags, $productId]);
+                    $upd->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $salePrice, $isSpecialOffer, $saleStartsAt, $saleEndsAt, $imageFilename, $stock, $availability, $isPopular, $tags, $productId]);
                     setFlash('success', "Dessert '{$nameEn}' updated successfully!");
                 }
 
@@ -176,7 +192,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
 // Prepare Data for Edit Mode
 $product = [
     'id' => 0, 'category_id' => 1, 'name_en' => '', 'name_ja' => '', 'slug' => '',
-    'description_en' => '', 'description_ja' => '', 'price' => 600, 'stock' => 20,
+    'description_en' => '', 'description_ja' => '', 'price' => 600, 'sale_price' => null,
+    'is_special_offer' => 0, 'sale_starts_at' => null, 'sale_ends_at' => null, 'stock' => 20,
     'availability' => 'available', 'is_popular' => 0, 'tags' => '', 'image' => ''
 ];
 $ingredientsText = '';
@@ -283,8 +300,29 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
                     </select>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Price (Japanese Yen ¥ / JPY) *</label>
+                    <label class="form-label">Original Price (Japanese Yen ¥ / JPY) *</label>
                     <input type="number" name="price" class="form-control" required min="0" step="10" value="<?= $product['price']; ?>" placeholder="680">
+                </div>
+            </div>
+
+            <!-- Individual Special Offer Pricing (Synchronized across ALL pages) -->
+            <div style="background:#FFF8FA; border:1px solid var(--color-dusty-rose-border); border-radius:var(--radius-sm); padding:16px; margin-bottom:18px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                    <label style="cursor:pointer; display:flex; align-items:center; gap:8px; margin:0;">
+                        <input type="checkbox" name="is_special_offer" value="1" <?= !empty($product['is_special_offer']) ? 'checked' : ''; ?>>
+                        <strong>Activate Individual Special Offer Sale Price</strong>
+                    </label>
+                    <span style="font-size:0.78rem; color:var(--color-secondary-text);">Synchronized automatically across Special Offers, Categories, Search, Cart &amp; Checkout.</span>
+                </div>
+                <div class="form-row">
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label">Sale Price (JPY, must be &lt; Original Price)</label>
+                        <input type="number" name="sale_price" class="form-control" min="0" step="10" value="<?= e($product['sale_price'] !== null ? (string)$product['sale_price'] : ''); ?>" placeholder="e.g. 550">
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label class="form-label">Sale End Date &amp; Time (Optional — auto-restores original price after expiry)</label>
+                        <input type="datetime-local" name="sale_ends_at" class="form-control" value="<?= !empty($product['sale_ends_at']) ? date('Y-m-d\TH:i', strtotime($product['sale_ends_at'])) : ''; ?>">
+                    </div>
                 </div>
             </div>
 
@@ -639,7 +677,16 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
                                 </div>
                             </td>
                             <td><?= e($p['category_name']); ?></td>
-                            <td style="font-weight:700; color:var(--color-deep-plum);"><?= formatPrice($p['price']); ?></td>
+                            <td style="font-weight:700; color:var(--color-deep-plum);">
+                                <?php $admPricing = getProductPricing($p); ?>
+                                <?php if ($admPricing['is_on_sale']): ?>
+                                    <del style="font-size:0.78rem; color:#888; font-weight:400;"><?= formatPrice($admPricing['original_price']); ?></del>
+                                    <span style="color:#D6336C;"><?= formatPrice($admPricing['current_price']); ?></span>
+                                    <div><span class="badge badge-discount" style="font-size:0.65rem;">SALE -<?= $admPricing['sale_discount_percent']; ?>%</span></div>
+                                <?php else: ?>
+                                    <?= formatPrice($admPricing['current_price']); ?>
+                                <?php endif; ?>
+                            </td>
                             <td>
                                 <span class="badge <?= $p['stock'] <= 5 ? 'badge-limited' : 'badge-available'; ?>">
                                     <?= $p['stock']; ?> units

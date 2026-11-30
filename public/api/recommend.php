@@ -9,6 +9,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../includes/db.php';
 require_once __DIR__ . '/../../includes/language.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/pairings.php';
 require_once __DIR__ . '/../../includes/recommendation.php';
 
 $pdo = getDB();
@@ -35,12 +36,16 @@ try {
         }
         $seenIds[$itemId] = true;
         $matchType = $item['match_type'] ?? 'exact';
+        $pricing = getProductPricing($item);
         $output[] = [
             'id' => $itemId,
             'name' => getLocalized($item, 'name'),
             'category_name' => getLocalized($item, 'category_name'),
             'description' => getLocalized($item, 'description'),
-            'price' => (int)$item['price'],
+            'price' => $pricing['current_price'],
+            'original_price' => $pricing['original_price'],
+            'is_on_sale' => $pricing['is_on_sale'],
+            'sale_discount_percent' => $pricing['sale_discount_percent'],
             'image' => $item['image'],
             'availability' => $item['availability'],
             'stock' => (int)$item['stock'],

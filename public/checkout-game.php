@@ -88,10 +88,10 @@ require_once __DIR__ . '/../includes/header.php';
         <section class="mg-invite-card">
             <div class="mg-invite-top">
                 <div class="mg-invite-heading">
-                    <span class="section-tag section-tag-natural">🎮 <?= e(__('minigame_badge', 'CHECKOUT BONUS GAME')); ?></span>
+                    <span class="section-tag section-tag-natural"><?= e(__('minigame_badge', 'CHECKOUT BONUS GAME')); ?></span>
                     <h1 class="section-title checkout-page-title"><?= e(__('minigame_title', 'Sweet Run Mini-Game Challenge')); ?></h1>
                     <p class="mg-invite-subtitle">
-                        🎉 <strong><?= e(__('minigame_qualified_msg', 'Your order qualifies for the mini-game!')); ?></strong>
+                        <strong><?= e(__('minigame_qualified_msg', 'Your order qualifies for the mini-game!')); ?></strong>
                         <span class="mg-subtotal-pill">
                             <?= e(__('checkout_eligible_subtotal', 'Eligible Product Subtotal')); ?>:
                             <strong><?= formatPrice($totals['eligible_product_subtotal']); ?></strong>
@@ -109,7 +109,7 @@ require_once __DIR__ . '/../includes/header.php';
             <!-- 3 Organized Metric Cards -->
             <div class="mg-metrics-row">
                 <div id="mg-discount-box" class="mg-metric-card mg-discount-card <?= $gameState['discount_amount'] > 0 ? 'is-earned' : ''; ?>">
-                    <span class="mg-metric-label">🏆 <?= e(__('minigame_discount_status', 'Mini-Game Discount')); ?></span>
+                    <span class="mg-metric-label"><?= e(__('minigame_discount_status', 'Mini-Game Discount')); ?></span>
                     <strong class="mg-metric-value" id="mg-discount-value">
                         <?= $gameState['discount_amount'] > 0 ? '-' . formatPrice($gameState['discount_amount']) : formatPrice(0); ?>
                     </strong>
@@ -121,7 +121,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <div class="mg-metric-card">
-                    <span class="mg-metric-label">🎯 <?= e(__('minigame_attempts_used', 'Attempts Used')); ?></span>
+                    <span class="mg-metric-label"><?= e(__('minigame_attempts_used', 'Attempts Used')); ?></span>
                     <strong class="mg-metric-value" id="mg-stat-attempts"><?= (int)$gameState['attempts_used']; ?> / <?= MINIGAME_MAX_ATTEMPTS; ?></strong>
                     <span class="mg-metric-sub">
                         <?= e(__('minigame_ads_used', 'Demo Ads Watched')); ?>:
@@ -130,7 +130,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <div class="mg-metric-card">
-                    <span class="mg-metric-label">⭐ <?= e(__('minigame_best_score', 'Best Score')); ?></span>
+                    <span class="mg-metric-label"><?= e(__('minigame_best_score', 'Best Score')); ?></span>
                     <strong class="mg-metric-value" id="mg-stat-best"><?= number_format((int)$gameState['best_score']); ?></strong>
                     <span class="mg-metric-sub">
                         <?= isJapanese() ? '目標スコア：2,001点以上（2,000点超）' : 'Target Score: Over 2,000 pts (2,001+)'; ?>
@@ -144,32 +144,32 @@ require_once __DIR__ . '/../includes/header.php';
             <!-- Primary Option Buttons -->
             <div class="mg-action-buttons mg-invite-actions">
                 <button type="button" id="btn-start-attempt" class="btn btn-primary btn-lg">
-                    🎮 <?= e(__('minigame_start_free', 'Start Free Attempt (1/3)')); ?>
+                    <?= e(__('minigame_start_free', 'Start Free Attempt (1/3)')); ?>
                 </button>
 
                 <button type="button" id="btn-watch-ad" class="btn btn-secondary btn-lg" style="display:none;">
-                    🎬 <?= e(__('ad_watch_btn', 'Watch an advertisement to play again')); ?>
+                    <?= e(__('ad_watch_btn', 'Watch an advertisement to play again')); ?>
                 </button>
 
                 <button type="button" id="btn-continue-payment" class="btn btn-primary btn-lg" style="display:none;">
-                    💳 <?= e(__('minigame_continue_payment', 'Continue to Payment Settings')); ?> &rarr;
+                    <?= e(__('minigame_continue_payment', 'Continue to Payment Settings')); ?> &rarr;
                 </button>
             </div>
 
             <!-- Rules & Attempt History Two-Column Band -->
             <div class="mg-info-grid">
                 <div class="mg-info-panel">
-                    <h3 class="mg-side-title">📋 <?= e(__('minigame_rules_title', 'How to Win a ¥200 Discount')); ?></h3>
+                    <h3 class="mg-side-title"><?= e(__('minigame_rules_title', 'How to Win a ¥200 Discount')); ?></h3>
                     <ul class="mg-rules-list">
-                        <li>🎯 <?= e(__('minigame_rule_target', 'Score strictly higher than 2,000 points (2,001+ pts) in Sweet Run.')); ?></li>
-                        <li>🎁 <?= e(__('minigame_rule_reward', 'Earn a ¥200 discount applied directly to this order.')); ?></li>
-                        <li>🎬 <?= e(__('minigame_rule_attempts', 'Attempt 1 is free. Watch a short Demo Ad to unlock Attempt 2 and Attempt 3 (max 3 attempts / 2 ads per order).')); ?></li>
-                        <li>🔒 <?= e(__('minigame_rule_cap', 'Maximum mini-game discount is ¥200 per order, even if you win multiple times.')); ?></li>
+                        <li><?= e(__('minigame_rule_target', 'Score strictly higher than 2,000 points (2,001+ pts) in Sweet Run.')); ?></li>
+                        <li><?= e(__('minigame_rule_reward', 'Earn a ¥200 discount applied directly to this order.')); ?></li>
+                        <li><?= e(__('minigame_rule_attempts', 'Attempt 1 is free. Watch a short Demo Ad to unlock Attempt 2 and Attempt 3 (max 3 attempts / 2 ads per order).')); ?></li>
+                        <li><?= e(__('minigame_rule_cap', 'Maximum mini-game discount is ¥200 per order, even if you win multiple times.')); ?></li>
                     </ul>
                 </div>
 
                 <div class="mg-info-panel">
-                    <h3 class="mg-side-title">📜 <?= e(__('minigame_attempt_history', 'Attempt History')); ?></h3>
+                    <h3 class="mg-side-title"><?= e(__('minigame_attempt_history', 'Attempt History')); ?></h3>
                     <div id="mg-attempt-history" class="mg-attempt-history">
                         <p class="mg-empty-history">
                             <?= e(__('minigame_no_attempts_yet', 'No attempts played yet. Start your free attempt!')); ?>
@@ -187,7 +187,7 @@ require_once __DIR__ . '/../includes/header.php';
                     &larr; <?= isJapanese() ? 'チェックアウト画面へ戻る' : 'Back to Checkout'; ?>
                 </button>
                 <span class="mg-fs-goal-pill">
-                    🎯 <?= isJapanese() ? '目標: 2,001点以上で¥200割引' : 'Goal: 2,001+ pts for ¥200 OFF'; ?>
+                    <?= isJapanese() ? '目標: 2,001点以上で¥200割引' : 'Goal: 2,001+ pts for ¥200 OFF'; ?>
                 </span>
             </div>
 
@@ -207,13 +207,13 @@ require_once __DIR__ . '/../includes/header.php';
                 <div id="mg-stage-feedback" class="mg-feedback-banner" style="display:none; margin-bottom:12px;"></div>
                 <div class="mg-action-buttons" style="justify-content:center;">
                     <button type="button" id="btn-stage-start" class="btn btn-primary btn-lg" style="display:none;">
-                        🎮 <?= e(__('minigame_start_free', 'Start Free Attempt (1/3)')); ?>
+                        <?= e(__('minigame_start_free', 'Start Free Attempt (1/3)')); ?>
                     </button>
                     <button type="button" id="btn-stage-watch-ad" class="btn btn-secondary btn-lg" style="display:none;">
-                        🎬 <?= e(__('ad_watch_btn', 'Watch an advertisement to play again')); ?>
+                        <?= e(__('ad_watch_btn', 'Watch an advertisement to play again')); ?>
                     </button>
                     <button type="button" id="btn-stage-continue" class="btn btn-primary btn-lg" style="display:none;">
-                        💳 <?= e(__('minigame_continue_payment', 'Continue to Payment Settings')); ?> &rarr;
+                        <?= e(__('minigame_continue_payment', 'Continue to Payment Settings')); ?> &rarr;
                     </button>
                 </div>
             </div>
@@ -225,7 +225,7 @@ require_once __DIR__ . '/../includes/header.php';
 <!-- DEMO REWARDED ADVERTISEMENT MODAL (School Project Mode) -->
 <div id="demo-ad-modal" class="demo-ad-overlay" aria-hidden="true" role="dialog" aria-modal="true">
     <div class="demo-ad-card">
-        <div class="demo-ad-top-badge">🎬 <?= e(__('ad_demo_badge', 'DEMO REWARDED ADVERTISEMENT MODE')); ?></div>
+        <div class="demo-ad-top-badge"><?= e(__('ad_demo_badge', 'DEMO REWARDED ADVERTISEMENT MODE')); ?></div>
         <h2 class="demo-ad-headline"><?= e(__('ad_demo_headline', 'Discover your favorite desserts at Sweet Choice!')); ?></h2>
         <div class="demo-ad-visual">
             <img src="../assets/images/logo_banner.jpg" alt="Sweet Choice Promotion" onerror="this.style.display='none'">
@@ -240,7 +240,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <p class="demo-ad-disclaimer">
-            ℹ️ <?= e(__('ad_demo_disclaimer', 'School Project Demo Mode: Simulated advertisement for educational demonstration. No external ad network or real revenue.')); ?>
+            <?= e(__('ad_demo_disclaimer', 'School Project Demo Mode: Simulated advertisement for educational demonstration. No external ad network or real revenue.')); ?>
         </p>
 
         <div style="margin-top:14px;">

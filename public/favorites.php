@@ -79,7 +79,6 @@ require_once __DIR__ . '/../includes/header.php';
 
     <?php if (empty($favoriteProducts)): ?>
         <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:50px 20px; text-align:center; box-shadow:var(--shadow-sm);">
-            <div style="font-size:3rem; margin-bottom:12px;">🤍</div>
             <h3><?= e(__('no_favorites', 'You have no saved favorites yet.')); ?></h3>
             <p style="color:var(--color-secondary-text); margin:8px 0 20px 0;">Browse our artisanal cakes, purin puddings, and treats and tap the heart icon!</p>
             <a href="category.php" class="btn btn-primary"><?= e(__('cart_empty_cta', 'Explore Desserts')); ?></a>
@@ -87,11 +86,15 @@ require_once __DIR__ . '/../includes/header.php';
     <?php else: ?>
         <div class="product-grid">
             <?php foreach ($favoriteProducts as $prod): 
-                $isSoldOut = ($prod['availability'] === 'sold_out');
+                $isSoldOut = ($prod['availability'] === 'sold_out' || (int)$prod['stock'] <= 0);
+                $prodPricing = getProductPricing($prod);
             ?>
                 <div class="product-card">
                     <div class="product-img-wrapper">
                         <div class="product-badges">
+                            <?php if ($prodPricing['is_on_sale']): ?>
+                                <span class="badge badge-discount">-<?= $prodPricing['sale_discount_percent']; ?>% OFF</span>
+                            <?php endif; ?>
                             <?= renderAvailabilityBadge($prod['availability']); ?>
                         </div>
                         <a href="favorites.php?toggle=<?= $prod['id']; ?>" class="btn-favorite active" title="Remove from favorites">
@@ -113,7 +116,12 @@ require_once __DIR__ . '/../includes/header.php';
 
                         <div class="product-footer">
                             <div class="price-container">
-                                <span class="product-price"><?= formatPrice($prod['price']); ?></span>
+                                <?php if ($prodPricing['is_on_sale']): ?>
+                                    <span class="price-original"><?= formatPrice($prodPricing['original_price']); ?></span>
+                                    <span class="product-price price-discounted"><?= formatPrice($prodPricing['current_price']); ?></span>
+                                <?php else: ?>
+                                    <span class="product-price"><?= formatPrice($prodPricing['current_price']); ?></span>
+                                <?php endif; ?>
                             </div>
                             <div class="product-card-actions">
                                 <a href="product.php?id=<?= $prod['id']; ?>" class="product-card-btn product-card-btn-details"><?= e(__('view_details', 'Details')); ?></a>

@@ -16,8 +16,27 @@ $shopAddress = getShopSetting($pdo, 'shop_address', 'Ginza 4-2-11, Chuo-ku, Toky
             <!-- Brand Column -->
             <div class="footer-col brand-col">
                 <div class="footer-brand">
-                    <span class="footer-brand-title">Sweet Choice</span>
-                    <span class="footer-brand-sub">ATELIER GINZA TOKYO</span>
+                    <a href="index.php" class="brand-wrapper brand-wrapper-footer" aria-label="Sweet Choice">
+                        <span class="brand-emblem" aria-hidden="true">
+                            <svg class="brand-emblem-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <circle class="emblem-seal-bg" cx="24" cy="24" r="22.5" fill="#382118"/>
+                                <circle class="emblem-ring-inner" cx="24" cy="24" r="18.6" stroke="#E7D4C3" stroke-width="0.95"/>
+                                <circle cx="24" cy="5.4" r="1.05" fill="#D99AA2"/>
+                                <circle cx="24" cy="42.6" r="1.05" fill="#D99AA2"/>
+                                <text x="17.8" y="30.2" text-anchor="middle" font-family="'Cinzel', 'Playfair Display', Georgia, serif" font-size="16.5" font-weight="600" fill="#FAF6F0">S</text>
+                                <circle cx="24" cy="24.2" r="1.15" fill="#D99AA2"/>
+                                <text x="30.6" y="30.2" text-anchor="middle" font-family="'Cinzel', 'Playfair Display', Georgia, serif" font-size="16.5" font-weight="600" fill="#FAF6F0">C</text>
+                            </svg>
+                        </span>
+                        <span class="brand-divider" aria-hidden="true"></span>
+                        <span class="brand-identity">
+                            <span class="brand-text">
+                                <span class="brand-word"><span class="brand-initial">S</span>weet</span>
+                                <span class="brand-word"><span class="brand-initial">C</span>hoice</span>
+                            </span>
+                            <span class="brand-subtext">ATELIER GINZA TOKYO</span>
+                        </span>
+                    </a>
                 </div>
                 <p class="footer-about-text">
                     <?= e(__('footer_about', 'Sweet Choice is an artisanal Japanese dessert shop bringing delicate, cloud-soft pastries and seasonal confections to sweet lovers.')); ?>
