@@ -31,33 +31,209 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-nav {
             background: #2D2224;
             color: #FAF4F4;
-            padding: 0 20px;
+            padding: 0 24px;
+            border-bottom: 1px solid rgba(231, 182, 188, 0.14);
         }
         .admin-nav-inner {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            height: 64px;
-            max-width: 1300px;
+            gap: 24px;
+            min-height: 66px;
+            max-width: 1440px;
             margin: 0 auto;
+        }
+        .admin-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .admin-brand-link {
+            color: #FFFFFF;
+            font-weight: 700;
+            font-size: 1.08rem;
+            letter-spacing: -0.2px;
+            white-space: nowrap;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+        .admin-brand-link:hover {
+            color: #FAF4F4;
+        }
+        .admin-badge {
+            background: rgba(231, 182, 188, 0.22);
+            color: #E7B6BC;
+            font-size: 0.7rem;
+            letter-spacing: 0.6px;
+            padding: 3px 8px;
+            border-radius: 5px;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
         .admin-menu-links {
             display: flex;
             list-style: none;
-            gap: 18px;
+            gap: 6px;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 0;
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+        .admin-menu-links li {
+            display: flex;
             align-items: center;
         }
         .admin-menu-links a {
+            display: inline-flex;
+            align-items: center;
             color: #DABFBE;
-            font-size: 0.9rem;
+            font-size: 0.855rem;
             font-weight: 500;
-            padding: 8px 10px;
-            border-radius: 6px;
+            padding: 8px 11px;
+            border-radius: 7px;
+            white-space: nowrap;
+            text-decoration: none;
+            transition: background-color 0.16s ease, color 0.16s ease;
         }
-        .admin-menu-links a:hover,
-        .admin-menu-links a.active {
+        .admin-menu-links a:hover {
             color: #FFFFFF;
+            background: rgba(231, 182, 188, 0.16);
+        }
+        .admin-menu-links a.active,
+        .admin-dropdown-trigger.active {
+            color: #FFFFFF;
+            background: rgba(231, 182, 188, 0.24);
+            font-weight: 600;
+        }
+        .admin-nav-dropdown {
+            position: relative;
+        }
+        .admin-dropdown-trigger {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: none;
+            border: none;
+            color: #DABFBE;
+            font-family: inherit;
+            font-size: 0.855rem;
+            font-weight: 500;
+            padding: 8px 11px;
+            border-radius: 7px;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: background-color 0.16s ease, color 0.16s ease;
+        }
+        .admin-dropdown-trigger:hover,
+        .admin-nav-dropdown.open .admin-dropdown-trigger {
+            color: #FFFFFF;
+            background: rgba(231, 182, 188, 0.16);
+        }
+        .admin-dropdown-caret {
+            font-size: 0.68rem;
+            opacity: 0.85;
+            transition: transform 0.16s ease;
+        }
+        .admin-nav-dropdown.open .admin-dropdown-caret {
+            transform: rotate(180deg);
+        }
+        .admin-dropdown-menu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            min-width: 210px;
+            background: #2D2224;
+            border: 1px solid rgba(231, 182, 188, 0.28);
+            border-radius: 10px;
+            padding: 6px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+            z-index: 1000;
+            list-style: none;
+            margin: 0;
+        }
+        .admin-nav-dropdown.open .admin-dropdown-menu {
+            display: block;
+        }
+        .admin-dropdown-menu li {
+            display: block;
+        }
+        .admin-dropdown-menu a {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            padding: 9px 12px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            color: #EAD6D6;
+            box-sizing: border-box;
+        }
+        .admin-dropdown-menu a:hover {
             background: rgba(231, 182, 188, 0.2);
+            color: #FFFFFF;
+        }
+        .admin-dropdown-menu a.sub-active {
+            background: rgba(231, 182, 188, 0.26);
+            color: #FFFFFF;
+            font-weight: 600;
+        }
+        .admin-nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 0.84rem;
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        .admin-storefront-link {
+            color: #E7B6BC;
+            font-weight: 500;
+            padding: 6px 8px;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: background-color 0.16s ease, color 0.16s ease;
+        }
+        .admin-storefront-link:hover {
+            color: #FFFFFF;
+            background: rgba(231, 182, 188, 0.14);
+        }
+        .admin-nav-divider {
+            color: #776063;
+            user-select: none;
+        }
+        .admin-logout-link {
+            color: #FFFFFF;
+            font-weight: 600;
+            padding: 6px 10px;
+            border-radius: 6px;
+            text-decoration: none;
+            transition: background-color 0.16s ease;
+        }
+        .admin-logout-link:hover {
+            background: rgba(231, 182, 188, 0.18);
+            color: #FFFFFF;
+        }
+        .admin-menu-toggle {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: rgba(231, 182, 188, 0.14);
+            color: #FAF4F4;
+            border: 1px solid rgba(231, 182, 188, 0.28);
+            border-radius: 7px;
+            padding: 6px 10px;
+            font-size: 0.84rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .admin-menu-toggle:hover {
+            background: rgba(231, 182, 188, 0.24);
         }
         .admin-content {
             max-width: 1300px;
@@ -119,9 +295,73 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             letter-spacing: 1px;
             font-weight: 600;
         }
+        @media (max-width: 1320px) {
+            .admin-nav {
+                padding: 0 16px;
+            }
+            .admin-nav-inner {
+                gap: 14px;
+            }
+            .admin-menu-links {
+                gap: 3px;
+            }
+            .admin-menu-links a,
+            .admin-dropdown-trigger {
+                font-size: 0.82rem;
+                padding: 7px 8px;
+            }
+            .admin-nav-actions {
+                gap: 8px;
+                font-size: 0.81rem;
+            }
+        }
+        @media (max-width: 1120px) {
+            .admin-nav-inner {
+                flex-wrap: wrap;
+                padding: 12px 0;
+                min-height: auto;
+                gap: 10px 16px;
+            }
+            .admin-menu-toggle {
+                display: inline-flex;
+            }
+            .admin-menu-links {
+                display: none;
+                order: 3;
+                flex: 1 0 100%;
+                flex-wrap: wrap;
+                justify-content: flex-start;
+                gap: 6px;
+                padding-top: 10px;
+                border-top: 1px solid rgba(231, 182, 188, 0.16);
+            }
+            .admin-menu-links.open {
+                display: flex;
+            }
+            .admin-dropdown-menu {
+                position: static;
+                margin-top: 4px;
+                box-shadow: none;
+                background: rgba(255, 255, 255, 0.05);
+            }
+        }
         @media (max-width: 900px) {
             .stats-grid { grid-template-columns: 1fr 1fr; }
-            .admin-menu-links { flex-wrap: wrap; }
+        }
+        @media (max-width: 600px) {
+            .admin-brand-link {
+                font-size: 0.98rem;
+            }
+            .admin-nav-actions {
+                width: 100%;
+                justify-content: flex-end;
+                padding-top: 6px;
+                border-top: 1px solid rgba(231, 182, 188, 0.12);
+            }
+            .admin-menu-links a {
+                padding: 7px 10px;
+                font-size: 0.84rem;
+            }
         }
     </style>
 </head>
@@ -129,19 +369,50 @@ $adminScript = basename($_SERVER['PHP_SELF']);
 
 <header class="admin-nav">
     <div class="admin-nav-inner">
-        <div style="display:flex; align-items:center; gap:16px;">
-            <a href="index.php" style="color:#FFF; font-weight:700; font-size:1.2rem; display:flex; align-items:center; gap:8px;">
-                Sweet Choice Staff
-            </a>
-            <span style="background:rgba(231,182,188,0.25); color:#E7B6BC; font-size:0.75rem; padding:2px 8px; border-radius:4px; font-weight:600;">ADMIN</span>
+        <div class="admin-brand">
+            <a href="index.php" class="admin-brand-link">Sweet Choice Staff</a>
+            <span class="admin-badge">ADMIN</span>
         </div>
 
-        <ul class="admin-menu-links">
+        <button type="button" class="admin-menu-toggle" id="admin-menu-toggle" aria-expanded="false" aria-controls="admin-menu-links">
+            &#9776; Menu
+        </button>
+
+        <?php
+        $isProductsOrCats = ($adminScript === 'products.php' || $adminScript === 'categories.php');
+        $isNewProductPage = ($adminScript === 'products.php' && (($_GET['action'] ?? '') === 'new'));
+        ?>
+        <ul class="admin-menu-links" id="admin-menu-links">
             <li><a href="index.php" class="<?= $adminScript === 'index.php' ? 'active' : ''; ?>">Dashboard</a></li>
-            <li><a href="products.php" class="<?= $adminScript === 'products.php' ? 'active' : ''; ?>">Products</a></li>
+            <li class="admin-nav-dropdown" id="admin-products-dropdown">
+                <button type="button"
+                        class="admin-dropdown-trigger <?= $isProductsOrCats ? 'active' : ''; ?>"
+                        id="admin-products-dropdown-btn"
+                        aria-haspopup="true"
+                        aria-expanded="false">
+                    <span>Products &amp; Categories</span>
+                    <span class="admin-dropdown-caret">&#9662;</span>
+                </button>
+                <ul class="admin-dropdown-menu" role="menu">
+                    <li>
+                        <a href="products.php" class="<?= ($adminScript === 'products.php' && !$isNewProductPage) ? 'sub-active' : ''; ?>">
+                            All Products
+                        </a>
+                    </li>
+                    <li>
+                        <a href="categories.php" class="<?= $adminScript === 'categories.php' ? 'sub-active' : ''; ?>">
+                            Manage Categories
+                        </a>
+                    </li>
+                    <li>
+                        <a href="products.php?action=new" class="<?= $isNewProductPage ? 'sub-active' : ''; ?>">
+                            + Add New Product
+                        </a>
+                    </li>
+                </ul>
+            </li>
             <li><a href="tags.php" class="<?= $adminScript === 'tags.php' ? 'active' : ''; ?>">Tags</a></li>
-            <li><a href="categories.php" class="<?= $adminScript === 'categories.php' ? 'active' : ''; ?>">Categories</a></li>
-            <li><a href="pairings.php" class="<?= $adminScript === 'pairings.php' ? 'active' : ''; ?>">Pairings & Discounts</a></li>
+            <li><a href="pairings.php" class="<?= $adminScript === 'pairings.php' ? 'active' : ''; ?>">Pairings &amp; Discounts</a></li>
             <li><a href="banners.php" class="<?= $adminScript === 'banners.php' ? 'active' : ''; ?>">Banners</a></li>
             <li><a href="orders.php" class="<?= $adminScript === 'orders.php' ? 'active' : ''; ?>">Orders</a></li>
             <li><a href="users.php" class="<?= $adminScript === 'users.php' ? 'active' : ''; ?>">Users</a></li>
@@ -149,13 +420,47 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             <li><a href="settings.php" class="<?= $adminScript === 'settings.php' ? 'active' : ''; ?>">Settings</a></li>
         </ul>
 
-        <div style="display:flex; align-items:center; gap:14px; font-size:0.85rem;">
-            <a href="../public/index.php" target="_blank" style="color:#E7B6BC;">View Storefront &rarr;</a>
-            <span style="color:#776063;">|</span>
-            <a href="logout.php" style="color:#FFF; font-weight:600;">Log Out</a>
+        <div class="admin-nav-actions">
+            <a href="../public/index.php" target="_blank" class="admin-storefront-link">View Storefront &rarr;</a>
+            <span class="admin-nav-divider" aria-hidden="true">|</span>
+            <a href="logout.php" class="admin-logout-link">Log Out</a>
         </div>
     </div>
 </header>
+<script>
+(function() {
+    var toggle = document.getElementById('admin-menu-toggle');
+    var menu = document.getElementById('admin-menu-links');
+    if (toggle && menu) {
+        toggle.addEventListener('click', function() {
+            var isOpen = menu.classList.toggle('open');
+            toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+    }
+
+    var dropdown = document.getElementById('admin-products-dropdown');
+    var dropdownBtn = document.getElementById('admin-products-dropdown-btn');
+    if (dropdown && dropdownBtn) {
+        dropdownBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            var isOpen = dropdown.classList.toggle('open');
+            dropdownBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        document.addEventListener('click', function(e) {
+            if (!dropdown.contains(e.target)) {
+                dropdown.classList.remove('open');
+                dropdownBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                dropdown.classList.remove('open');
+                dropdownBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+    }
+})();
+</script>
 
 <div class="container flash-container" style="max-width:1300px; padding:20px 20px 0 20px;">
     <?php foreach (getFlashes() as $flash): ?>

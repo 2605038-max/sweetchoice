@@ -12,7 +12,29 @@ require_once __DIR__ . '/../includes/tags.php';
 
 $action = $_GET['action'] ?? 'list';
 $productId = isset($_GET['id']) && is_numeric($_GET['id']) ? (int)$_GET['id'] : 0;
-$categories = $pdo->query("SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC")->fetchAll();
+$selectedCategoryId = isset($_GET['category']) && is_numeric($_GET['category']) ? (int)$_GET['category'] : 0;
+$searchQuery = trim((string)($_GET['q'] ?? ''));
+$currentPage = isset($_GET['page']) && is_numeric($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+$perPage = 15;
+
+// Fetch all categories dynamically from DB with live product counts (no hardcoded category IDs)
+$categoryTabs = $pdo->query("
+    SELECT c.id, c.name_en, c.name_ja, c.slug, c.is_active, c.sort_order, COUNT(p.id) AS product_count
+    FROM categories c
+    LEFT JOIN products p ON p.category_id = c.id
+    GROUP BY c.id
+    ORDER BY c.sort_order ASC, c.id ASC
+")->fetchAll();
+
+$categories = array_values(array_filter($categoryTabs, fn($c) => (int)$c['is_active'] === 1));
+$categoryById = [];
+foreach ($categoryTabs as $ct) {
+    $categoryById[(int)$ct['id']] = $ct;
+}
+if ($selectedCategoryId > 0 && !isset($categoryById[$selectedCategoryId])) {
+    $selectedCategoryId = 0;
+}
+$selectedCategory = $selectedCategoryId > 0 ? $categoryById[$selectedCategoryId] : null;
 
 
 $errors = [];
@@ -27,7 +49,8 @@ if ($action === 'delete' && $productId > 0) {
     } else {
         setFlash('danger', "Invalid CSRF token.");
     }
-    header("Location: products.php");
+    $redirectUrl = $selectedCategoryId > 0 ? ('products.php?category=' . $selectedCategoryId) : 'products.php';
+    header("Location: " . $redirectUrl);
     exit;
 }
 
@@ -189,9 +212,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
 }
 
 
-// Prepare Data for Edit Mode
+// Prepare Data for Edit / New Mode
 $product = [
-    'id' => 0, 'category_id' => 1, 'name_en' => '', 'name_ja' => '', 'slug' => '',
+    'id' => 0, 'category_id' => $selectedCategoryId, 'name_en' => '', 'name_ja' => '', 'slug' => '',
     'description_en' => '', 'description_ja' => '', 'price' => 600, 'sale_price' => null,
     'is_special_offer' => 0, 'sale_starts_at' => null, 'sale_ends_at' => null, 'stock' => 20,
     'availability' => 'available', 'is_popular' => 0, 'tags' => '', 'image' => ''
@@ -255,11 +278,60 @@ if ($action === 'edit' && $productId > 0) {
 }
 
 
-// Fetch list of all products for 'list' view
-$allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name 
-                        FROM products p 
-                        JOIN categories c ON p.category_id = c.id 
-                        ORDER BY p.id DESC")->fetchAll();
+// Fetch filtered & paginated products for 'list' view
+$totalAllProducts = (int)$pdo->query("SELECT COUNT(*) FROM products")->fetchColumn();
+
+$whereClauses = [];
+$whereParams = [];
+if ($selectedCategoryId > 0) {
+    $whereClauses[] = "p.category_id = ?";
+    $whereParams[] = $selectedCategoryId;
+}
+if ($searchQuery !== '') {
+    $whereClauses[] = "(p.name_en LIKE ? OR p.name_ja LIKE ?)";
+    $likeParam = '%' . $searchQuery . '%';
+    $whereParams[] = $likeParam;
+    $whereParams[] = $likeParam;
+}
+$whereSql = !empty($whereClauses) ? ('WHERE ' . implode(' AND ', $whereClauses)) : '';
+
+$countStmt = $pdo->prepare("SELECT COUNT(*) FROM products p {$whereSql}");
+$countStmt->execute($whereParams);
+$filteredTotal = (int)$countStmt->fetchColumn();
+
+$totalPages = max(1, (int)ceil($filteredTotal / $perPage));
+if ($currentPage > $totalPages) {
+    $currentPage = $totalPages;
+}
+$offset = ($currentPage - 1) * $perPage;
+
+$listStmt = $pdo->prepare("
+    SELECT p.*, c.name_en AS category_name, c.name_ja AS category_name_ja
+    FROM products p
+    JOIN categories c ON p.category_id = c.id
+    {$whereSql}
+    ORDER BY p.id DESC
+    LIMIT {$perPage} OFFSET {$offset}
+");
+$listStmt->execute($whereParams);
+$allProducts = $listStmt->fetchAll();
+
+// Helper to build list URLs preserving category & search query
+$buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) use ($selectedCategoryId, $searchQuery): string {
+    $params = [];
+    $targetCat = ($catId === null) ? $selectedCategoryId : $catId;
+    $targetQ = ($q === null) ? $searchQuery : $q;
+    if ($targetCat > 0) {
+        $params['category'] = $targetCat;
+    }
+    if ($targetQ !== '') {
+        $params['q'] = $targetQ;
+    }
+    if ($page > 1) {
+        $params['page'] = $page;
+    }
+    return 'products.php' . (!empty($params) ? ('?' . http_build_query($params)) : '');
+};
 ?>
 
 
@@ -292,6 +364,9 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
                 <div class="form-group">
                     <label class="form-label">Category *</label>
                     <select name="category_id" class="form-control" required>
+                        <?php if ($action === 'new' && (int)$product['category_id'] <= 0): ?>
+                            <option value="">-- Select a Category --</option>
+                        <?php endif; ?>
                         <?php foreach ($categories as $cat): ?>
                             <option value="<?= $cat['id']; ?>" <?= (int)$product['category_id'] === (int)$cat['id'] ? 'selected' : ''; ?>>
                                 <?= e($cat['name_en']); ?> (<?= e($cat['name_ja']); ?>)
@@ -640,16 +715,219 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
 
 <?php else: ?>
     <!-- Products List View -->
+    <style>
+        .prod-cat-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 18px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--color-border-light);
+        }
+        .prod-cat-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            border: 1.5px solid var(--color-border);
+            background: #FFFDFC;
+            color: var(--color-deep-plum);
+            font-size: 0.84rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.16s ease;
+            white-space: nowrap;
+        }
+        .prod-cat-tab:hover {
+            border-color: #C87B87;
+            background: #FFF5F6;
+            color: var(--color-deep-plum);
+        }
+        .prod-cat-tab.active {
+            background: #C87B87;
+            border-color: #C87B87;
+            color: #FFFFFF;
+        }
+        .prod-cat-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1px 7px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            background: rgba(45, 34, 36, 0.08);
+            color: inherit;
+        }
+        .prod-cat-tab.active .prod-cat-count {
+            background: rgba(255, 255, 255, 0.24);
+            color: #FFFFFF;
+        }
+        .prod-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .prod-search-form {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            max-width: 440px;
+        }
+        .prod-search-input {
+            flex: 1;
+            padding: 8px 14px;
+            border: 1.5px solid var(--color-border);
+            border-radius: 999px;
+            font-size: 0.86rem;
+            background: #FFFDFC;
+            min-width: 180px;
+        }
+        .prod-pagination {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid var(--color-border-light);
+        }
+        .prod-page-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            align-items: center;
+        }
+        .prod-page-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 34px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 8px;
+            border: 1px solid var(--color-border);
+            background: #FFFFFF;
+            color: var(--color-deep-plum);
+            font-size: 0.84rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: all 0.15s ease;
+        }
+        .prod-page-btn:hover {
+            border-color: #C87B87;
+            background: #FFF5F6;
+        }
+        .prod-page-btn.active {
+            background: #C87B87;
+            border-color: #C87B87;
+            color: #FFFFFF;
+        }
+        .prod-page-btn.disabled {
+            opacity: 0.45;
+            pointer-events: none;
+        }
+    </style>
+
+    <?php
+    $addNewUrl = $selectedCategoryId > 0
+        ? ('products.php?action=new&category=' . $selectedCategoryId)
+        : 'products.php?action=new';
+    $headingTitle = $selectedCategory
+        ? ($selectedCategory['name_en'] . ' (' . $filteredTotal . ')')
+        : ('All Products (' . $filteredTotal . ')');
+    ?>
+
     <div class="admin-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px; margin-bottom:18px;">
             <div>
-                <h2 style="font-size:1.4rem;">Desserts Inventory (<?= count($allProducts); ?>)</h2>
-                <p style="font-size:0.85rem; color:var(--color-secondary-text);">Manage artisan confections, stock levels, JPY pricing, and AI recommendation tags.</p>
+                <h2 style="font-size:1.4rem; color:var(--color-deep-plum); margin:0 0 4px;">
+                    <?= e($headingTitle); ?>
+                </h2>
+                <p style="font-size:0.85rem; color:var(--color-secondary-text); margin:0;">
+                    Manage artisan confections by category, stock levels, JPY pricing, and AI recommendation tags.
+                </p>
             </div>
-            <a href="products.php?action=new" class="btn btn-primary">+ Add New Dessert</a>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+                <a href="categories.php" class="btn btn-secondary btn-sm">Manage Categories</a>
+                <a href="<?= e($addNewUrl); ?>" class="btn btn-primary">+ Add New Product</a>
+            </div>
         </div>
 
+        <!-- Category Tabs (loaded dynamically from DB) -->
+        <nav class="prod-cat-tabs" aria-label="Product Categories">
+            <a href="<?= e($buildListUrl(0, $searchQuery, 1)); ?>"
+               class="prod-cat-tab <?= $selectedCategoryId === 0 ? 'active' : ''; ?>">
+                <span>All Products</span>
+                <span class="prod-cat-count"><?= $totalAllProducts; ?></span>
+            </a>
+            <?php foreach ($categoryTabs as $ct):
+                $cId = (int)$ct['id'];
+                $isActiveTab = ($selectedCategoryId === $cId);
+            ?>
+                <a href="<?= e($buildListUrl($cId, $searchQuery, 1)); ?>"
+                   class="prod-cat-tab <?= $isActiveTab ? 'active' : ''; ?>"
+                   title="<?= e($ct['name_en'] . (!empty($ct['name_ja']) ? ' / ' . $ct['name_ja'] : '')); ?>">
+                    <span><?= e($ct['name_en']); ?></span>
+                    <span class="prod-cat-count"><?= (int)$ct['product_count']; ?></span>
+                </a>
+            <?php endforeach; ?>
+        </nav>
 
+        <!-- Search & Summary Toolbar -->
+        <div class="prod-toolbar">
+            <form method="GET" action="products.php" class="prod-search-form">
+                <?php if ($selectedCategoryId > 0): ?>
+                    <input type="hidden" name="category" value="<?= $selectedCategoryId; ?>">
+                <?php endif; ?>
+                <input type="search"
+                       name="q"
+                       class="prod-search-input"
+                       value="<?= e($searchQuery); ?>"
+                       placeholder="Search by English or Japanese name (例: 抹茶, Cake)...">
+                <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+                <?php if ($searchQuery !== ''): ?>
+                    <a href="<?= e($buildListUrl($selectedCategoryId, '', 1)); ?>" class="btn btn-secondary btn-sm">Clear</a>
+                <?php endif; ?>
+            </form>
+
+            <div style="font-size:0.83rem; color:var(--color-secondary-text);">
+                <?php if ($filteredTotal > 0): ?>
+                    Showing <strong><?= $offset + 1; ?>–<?= min($offset + $perPage, $filteredTotal); ?></strong> of <strong><?= $filteredTotal; ?></strong> product(s)
+                <?php else: ?>
+                    Showing <strong>0</strong> products
+                <?php endif; ?>
+                <?php if ($selectedCategory): ?>
+                    in <strong><?= e($selectedCategory['name_en']); ?></strong>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <?php if (empty($allProducts)): ?>
+            <div style="text-align:center; padding:42px 20px; color:var(--color-secondary-text); background:#FFFDFC; border:1px dashed var(--color-border); border-radius:10px;">
+                <p style="font-size:0.96rem; margin-bottom:12px;">
+                    <?php if ($searchQuery !== ''): ?>
+                        No products matched "<strong><?= e($searchQuery); ?></strong>"<?= $selectedCategory ? (' in ' . e($selectedCategory['name_en'])) : ''; ?>.
+                    <?php elseif ($selectedCategory): ?>
+                        No products are currently assigned to <strong><?= e($selectedCategory['name_en']); ?></strong>.
+                    <?php else: ?>
+                        No products found in inventory.
+                    <?php endif; ?>
+                </p>
+                <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                    <a href="<?= e($addNewUrl); ?>" class="btn btn-primary btn-sm">+ Add New Product</a>
+                    <?php if ($selectedCategoryId > 0 || $searchQuery !== ''): ?>
+                        <a href="products.php" class="btn btn-secondary btn-sm">View All Products</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php else: ?>
         <div style="overflow-x:auto;">
             <table class="admin-table">
                 <thead>
@@ -702,7 +980,7 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
                             <td>
                                 <div style="display:flex; gap:6px;">
                                     <a href="products.php?action=edit&id=<?= $p['id']; ?>" class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:0.75rem;">Edit</a>
-                                    <a href="products.php?action=delete&id=<?= $p['id']; ?>&csrf_token=<?= getCsrfToken(); ?>" 
+                                    <a href="products.php?action=delete&id=<?= $p['id']; ?>&csrf_token=<?= getCsrfToken(); ?><?= $selectedCategoryId > 0 ? '&category=' . $selectedCategoryId : ''; ?>" 
                                     class="btn btn-secondary btn-sm" 
                                     style="padding:4px 8px; font-size:0.75rem; color:var(--color-danger);"
                                     onclick="return confirm('Are you sure you want to delete this dessert?');">Delete</a>
@@ -713,6 +991,25 @@ $allProducts = $pdo->query("SELECT p.*, c.name_en AS category_name
                 </tbody>
             </table>
         </div>
+
+        <?php if ($totalPages > 1): ?>
+            <div class="prod-pagination">
+                <div style="font-size:0.82rem; color:var(--color-secondary-text);">
+                    Page <strong><?= $currentPage; ?></strong> of <strong><?= $totalPages; ?></strong>
+                </div>
+                <div class="prod-page-links">
+                    <a href="<?= e($buildListUrl($selectedCategoryId, $searchQuery, max(1, $currentPage - 1))); ?>"
+                       class="prod-page-btn <?= $currentPage <= 1 ? 'disabled' : ''; ?>">&larr; Prev</a>
+                    <?php for ($pg = 1; $pg <= $totalPages; $pg++): ?>
+                        <a href="<?= e($buildListUrl($selectedCategoryId, $searchQuery, $pg)); ?>"
+                           class="prod-page-btn <?= $pg === $currentPage ? 'active' : ''; ?>"><?= $pg; ?></a>
+                    <?php endfor; ?>
+                    <a href="<?= e($buildListUrl($selectedCategoryId, $searchQuery, min($totalPages, $currentPage + 1))); ?>"
+                       class="prod-page-btn <?= $currentPage >= $totalPages ? 'disabled' : ''; ?>">Next &rarr;</a>
+                </div>
+            </div>
+        <?php endif; ?>
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 
