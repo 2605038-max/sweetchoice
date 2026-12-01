@@ -185,12 +185,15 @@ CREATE TABLE orders (
     grand_total INT NOT NULL COMMENT 'JPY',
     payment_method VARCHAR(50) NOT NULL,
     payment_provider VARCHAR(50) NULL DEFAULT NULL,
-    payment_status ENUM('pending', 'paid') DEFAULT 'paid',
+    payment_status ENUM('pending', 'paid') DEFAULT 'pending',
+    paid_at DATETIME NULL DEFAULT NULL COMMENT 'Actual date/time payment was confirmed',
+    payment_confirmed_by INT NULL DEFAULT NULL COMMENT 'Staff user ID who confirmed cash payment',
     status ENUM('Order Received', 'Preparing', 'Ready for Pickup', 'Out for Delivery', 'Completed', 'Delivered', 'Cancelled') DEFAULT 'Order Received',
     notes TEXT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (payment_confirmed_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Order Items Table

@@ -10,6 +10,7 @@ require_once __DIR__ . '/../includes/language.php';
 require_once __DIR__ . '/../includes/auth.php';
 
 $pdo = getDB();
+ensureOrderPaymentColumns($pdo);
 $userId = $_SESSION['user_id'] ?? null;
 
 $orders = [];
@@ -74,12 +75,15 @@ require_once __DIR__ . '/../includes/header.php';
                         default => isJapanese() ? '銀座店カフェ' : 'Ginza Boutique Café',
                     };
                     $gameDisc = (int)($ord['game_discount_total'] ?? 0);
+                    $isOrderPaid = (strtolower((string)($ord['payment_status'] ?? 'pending')) === 'paid');
+                    $paidAtStr = !empty($ord['paid_at']) ? date('Y/m/d H:i', strtotime($ord['paid_at'])) : null;
                 ?>
                     <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:24px; box-shadow:var(--shadow-sm); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;">
                         <div>
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
                                 <strong style="font-size:1.15rem; color:var(--color-deep-text);"><?= e($ord['order_number']); ?></strong>
                                 <?= renderOrderStatusBadge($ord['status']); ?>
+                                <?= renderPaymentStatusBadge($ord['payment_status'] ?? 'pending'); ?>
                                 <?php if ($gameDisc > 0): ?>
                                     <span class="badge" style="background:#EDF9EA; color:#265B1D; border:1px solid #B8E4AE; font-size:0.74rem;">
                                         <?= e(__('checkout_minigame_discount', 'Mini-Game Discount')); ?> -<?= formatPrice($gameDisc); ?>
@@ -89,17 +93,34 @@ require_once __DIR__ . '/../includes/header.php';
                             <div style="font-size:0.88rem; color:var(--color-secondary-text);">
                                 <?= date('Y/m/d H:i', strtotime($ord['created_at'])); ?> &bull;
                                 <span><?= e(formatFulfillmentLabel($fType)); ?></span> &bull;
-                                <span><?= e($scheduled); ?></span>
+                                <span><?= e($scheduled); ?></span> &bull;
+                                <span><?= e(formatPaymentMethodLabel($ord['payment_method'], $ord['payment_provider'] ?? null)); ?></span>
                             </div>
+                            <?php if (!$isOrderPaid && strtolower((string)$ord['payment_method']) === 'cash'): ?>
+                                <div style="font-size:0.82rem; color:#8A5616; margin-top:6px; font-weight:500;">
+                                    <?= e(__('cash_order_received_msg', 'Your order has been received successfully. Please pay at the counter when you visit our café.')); ?>
+                                </div>
+                            <?php elseif ($isOrderPaid && $paidAtStr): ?>
+                                <div style="font-size:0.8rem; color:#2E7D32; margin-top:4px;">
+                                    <?= e(__('payment_confirmed_at_label', 'Payment Confirmed At')); ?>: <?= e($paidAtStr); ?>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
-                        <div style="display:flex; align-items:center; gap:20px;">
-                            <div style="text-align:right;">
+                        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                            <div style="text-align:right; margin-right:6px;">
                                 <div style="font-size:0.8rem; color:var(--color-secondary-text);"><?= e(__('checkout_final_amount', 'Final Amount')); ?></div>
                                 <div style="font-size:1.3rem; font-weight:700; color:var(--color-deep-plum);"><?= formatPrice($ord['grand_total']); ?></div>
                             </div>
-                            <a href="order-confirmation.php?order=<?= urlencode($ord['order_number']); ?>" class="btn btn-secondary btn-sm">
-                                <?= e(__('view_order_details', 'View Receipt')); ?>
+                            <a href="order-confirmation.php?order=<?= urlencode($ord['order_number']); ?>" class="btn btn-primary btn-sm">
+                                <?= $isOrderPaid
+                                    ? e(__('view_order_details', 'View Receipt'))
+                                    : e(__('view_order_confirmation_btn', 'View Order Confirmation')); ?>
+                            </a>
+                            <a href="receipt-pdf.php?order=<?= urlencode($ord['order_number']); ?>" class="btn btn-secondary btn-sm">
+                                <?= $isOrderPaid
+                                    ? e(__('receipt_download_pdf_btn', 'Download Receipt PDF'))
+                                    : e(__('order_confirmation_download_btn', 'Download Order Confirmation')); ?>
                             </a>
                         </div>
                     </div>
@@ -137,15 +158,22 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
-        <?php if ($lookupOrder): ?>
+        <?php if ($lookupOrder):
+            $lookupIsPaid = (strtolower((string)($lookupOrder['payment_status'] ?? 'pending')) === 'paid');
+        ?>
             <div style="background:#FFFFFF; border:2px solid var(--color-primary-pink); border-radius:var(--radius-md); padding:24px; box-shadow:var(--shadow-sm); max-width:640px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
                     <h4><?= e(__('order_guest_lookup_found', 'Order Found:')); ?> <?= e($lookupOrder['order_number']); ?></h4>
-                    <?= renderOrderStatusBadge($lookupOrder['status']); ?>
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <?= renderOrderStatusBadge($lookupOrder['status']); ?>
+                        <?= renderPaymentStatusBadge($lookupOrder['payment_status'] ?? 'pending'); ?>
+                    </div>
                 </div>
-                <p style="margin-bottom:16px;"><?= e(__('checkout_final_amount', 'Final Amount')); ?>: <strong><?= formatPrice($lookupOrder['grand_total']); ?></strong></p>
+                <p style="margin-bottom:16px;"><?= $lookupIsPaid ? e(__('checkout_final_amount', 'Final Amount')) : e(__('payment_amount_due_label', 'Total Amount Due')); ?>: <strong><?= formatPrice($lookupOrder['grand_total']); ?></strong></p>
                 <a href="order-confirmation.php?order=<?= urlencode($lookupOrder['order_number']); ?>" class="btn btn-primary">
-                    <?= e(__('order_view_complete_receipt', 'View Complete Receipt')); ?> &rarr;
+                    <?= $lookupIsPaid
+                        ? e(__('order_view_complete_receipt', 'View Official Receipt'))
+                        : e(__('view_order_confirmation_btn', 'View Order Confirmation')); ?> &rarr;
                 </a>
             </div>
         <?php endif; ?>

@@ -390,6 +390,81 @@ function formatPaymentMethodLabel(string $method, ?string $provider = null): str
     return $base;
 }
 
+/**
+ * Idempotently ensure `orders.paid_at` and `orders.payment_confirmed_by` exist
+ * on whichever MySQL instance is connected (safe, cached once per request).
+ */
+function ensureOrderPaymentColumns(PDO $pdo): void {
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+    try {
+        $stmt = $pdo->prepare("
+            SELECT COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = 'orders'
+              AND COLUMN_NAME IN ('paid_at', 'payment_confirmed_by')
+        ");
+        $stmt->execute();
+        $existing = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        if (!in_array('paid_at', $existing, true)) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN paid_at DATETIME NULL DEFAULT NULL COMMENT 'Actual date/time payment was confirmed' AFTER payment_status");
+            $pdo->exec("UPDATE orders SET paid_at = created_at WHERE payment_status = 'paid' AND paid_at IS NULL");
+        }
+        if (!in_array('payment_confirmed_by', $existing, true)) {
+            $pdo->exec("ALTER TABLE orders ADD COLUMN payment_confirmed_by INT NULL DEFAULT NULL COMMENT 'Staff user ID who confirmed cash payment' AFTER paid_at");
+        }
+    } catch (Throwable $e) {
+        error_log('ensureOrderPaymentColumns warning: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Render clean payment status badge HTML ('PAYMENT PENDING' or 'PAID').
+ */
+function renderPaymentStatusBadge(string $paymentStatus): string {
+    $isPaid = strtolower(trim($paymentStatus)) === 'paid';
+    if ($isPaid) {
+        $label = __('payment_badge_paid', 'PAID');
+        return '<span class="badge badge-payment-paid">' . e($label) . '</span>';
+    }
+    $label = __('payment_badge_pending', 'PAYMENT PENDING');
+    return '<span class="badge badge-payment-pending">' . e($label) . '</span>';
+}
+
+/**
+ * Verify whether the current session is authorized to view or download a receipt for $order.
+ * - Authorized admin/staff
+ * - Logged-in customer who owns the order (`orders.user_id === $_SESSION['user_id']`)
+ * - Current browser session that just placed the order
+ * - Verified guest lookup session for legacy guest orders
+ */
+function canAccessOrderReceipt(array $order): bool {
+    $orderNumber = (string)($order['order_number'] ?? '');
+    if ($orderNumber === '') {
+        return false;
+    }
+    if (function_exists('isLoggedIn') && isLoggedIn()) {
+        if (function_exists('isAdmin') && isAdmin()) {
+            return true;
+        }
+        if ((int)($order['user_id'] ?? 0) > 0 && (int)$order['user_id'] === (int)($_SESSION['user_id'] ?? 0)) {
+            return true;
+        }
+    }
+    if (in_array($orderNumber, $_SESSION['recent_order_numbers'] ?? [], true)) {
+        return true;
+    }
+    if (in_array($orderNumber, $_SESSION['verified_lookup_orders'] ?? [], true)) {
+        return true;
+    }
+    return false;
+}
+
 // Product Pairing & Inventory-Based Discount System
 require_once __DIR__ . '/pairings.php';
 

@@ -80,25 +80,27 @@ foreach ($rawPaymentMethods as $pm) {
 // Online payment providers (none selected by default)
 $onlineProviders = getOnlinePaymentProviders();
 
-// Pre-fill user profile info if logged in
+// Pre-fill user profile info ONLY for customer accounts (never pre-fill Admin/Staff details as customer info)
 $user = getCurrentUser($pdo);
+$isAdminSession = ($user && ($user['role'] ?? '') === 'admin');
+$prefillUser = (!$isAdminSession && $user) ? $user : null;
 
 // Form state defaults (fulfillment, payment method, provider, and card fields start unselected/empty)
 $selectedFulfillment = '';
 $selectedPaymentMethod = '';
 $selectedPaymentProvider = '';
-$formName = $user['name'] ?? '';
-$formEmail = $user['email'] ?? '';
-$formPhone = $user['phone'] ?? '';
+$formName = $prefillUser['name'] ?? '';
+$formEmail = $prefillUser['email'] ?? '';
+$formPhone = $prefillUser['phone'] ?? '';
 $formNotes = '';
 $formPickupDate = date('Y-m-d');
 $formPickupTime = $pickupSlots[0]['slot_time'] ?? '';
 $formDeliveryDate = date('Y-m-d');
 $formDeliveryTime = $deliverySlots[0]['slot_time'] ?? '';
 $formDistanceTierId = !empty($deliveryTiers) ? (int)$deliveryTiers[0]['id'] : 0;
-$formPostalCode = $user['postal_code'] ?? '';
-$formAddress = $user['address'] ?? '';
-$formApartment = $user['apartment'] ?? '';
+$formPostalCode = $prefillUser['postal_code'] ?? '';
+$formAddress = $prefillUser['address'] ?? '';
+$formApartment = $prefillUser['apartment'] ?? '';
 
 // Handle Order Placement POST
 $errors = [];
@@ -298,7 +300,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
         $appliedServiceFee = 0;
         $orderNumber = 'SWC-' . date('Ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+        // Cash orders MUST always start as 'pending' (never paid automatically); only staff can mark them Paid.
         $paymentStatus = ($paymentMethod === 'cash') ? 'pending' : 'paid';
+        $paidAtSql = ($paymentStatus === 'paid') ? 'NOW()' : 'NULL';
+        ensureOrderPaymentColumns($pdo);
 
         try {
             $pdo->beginTransaction();
@@ -333,8 +338,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
                 // 1. Insert into orders (never storing any sensitive card data)
                 $orderInsert = $pdo->prepare("INSERT INTO orders 
-                    (order_number, user_id, fulfillment_type, pickup_date, pickup_time, delivery_date, delivery_time, distance_km, customer_name, customer_email, customer_phone, postal_code, address, apartment, subtotal, customization_total, pairing_discount_total, game_discount_total, checkout_session_id, delivery_fee, service_fee, grand_total, payment_method, payment_provider, payment_status, status, notes, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Order Received', ?, NOW())");
+                    (order_number, user_id, fulfillment_type, pickup_date, pickup_time, delivery_date, delivery_time, distance_km, customer_name, customer_email, customer_phone, postal_code, address, apartment, subtotal, customization_total, pairing_discount_total, game_discount_total, checkout_session_id, delivery_fee, service_fee, grand_total, payment_method, payment_provider, payment_status, paid_at, payment_confirmed_by, status, notes, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {$paidAtSql}, NULL, 'Order Received', ?, NOW())");
 
                 $orderInsert->execute([
                     $orderNumber,
@@ -641,6 +646,13 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- 2. Customer Contact Information -->
                 <div class="checkout-card">
                     <h3 class="checkout-card-title"><?= e(__('customer_info', 'Customer Information')); ?></h3>
+                    <?php if ($isAdminSession): ?>
+                        <div class="alert alert-info" style="font-size:0.84rem; margin-bottom:16px;">
+                            <?= isJapanese()
+                                ? '現在スタッフ（管理者）アカウントでログイン中です。お客様ご本人の氏名・電話番号・メールアドレスをご入力ください。'
+                                : 'You are currently signed in with a staff/admin account. Please enter the actual customer’s name, phone number, and email address below (admin account details are not pre-filled).'; ?>
+                        </div>
+                    <?php endif; ?>
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label" for="customer-name"><?= e(__('full_name', 'Full Name')); ?> *</label>
