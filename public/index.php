@@ -190,8 +190,8 @@ if ($remainingSlots > 0) {
                                 <span class="badge badge-popular"><?= e(__('badge_popular', isJapanese() ? '人気' : 'Popular')); ?></span>
                             <?php endif; ?>
                         </div>
-                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $popItem['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>">
-                            ♥
+                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $popItem['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>" aria-label="<?= e(__('add_to_favorites', 'Favorite')); ?>">
+                            <svg class="heart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                         </button>
                         <a href="product.php?id=<?= $popItem['id']; ?>" class="product-img-link">
                             <img src="../uploads/products/<?= e($popItem['image']); ?>" alt="<?= e(getLocalized($popItem, 'name')); ?>" onerror="this.src='../assets/images/logo_banner.jpg'">
@@ -306,8 +306,8 @@ if ($remainingSlots > 0) {
                                 <?= renderAvailabilityBadge($spItem['availability']); ?>
                             <?php endif; ?>
                         </div>
-                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $spItem['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>">
-                            ♥
+                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $spItem['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>" aria-label="<?= e(__('add_to_favorites', 'Favorite')); ?>">
+                            <svg class="heart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                         </button>
                         <a href="product.php?id=<?= $spItem['id']; ?>" class="product-img-link">
                             <img src="../uploads/products/<?= e($spItem['image']); ?>" alt="<?= e(getLocalized($spItem, 'name')); ?>" onerror="this.src='../assets/images/logo_banner.jpg'">
@@ -645,8 +645,8 @@ if (empty($dynamicFlavorTags)) {
                             <?php endif; ?>
                             <span class="badge badge-limited"><?= e(__('limited_stock', 'Limited Edition')); ?></span>
                         </div>
-                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $seasonProd['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>">
-                            ♥
+                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $seasonProd['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>" aria-label="<?= e(__('add_to_favorites', 'Favorite')); ?>">
+                            <svg class="heart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                         </button>
                         <a href="product.php?id=<?= $seasonProd['id']; ?>" class="product-img-link">
                             <img src="../uploads/products/<?= e($seasonProd['image']); ?>" alt="<?= e(getLocalized($seasonProd, 'name')); ?>" onerror="this.src='../assets/images/logo_banner.jpg'">
