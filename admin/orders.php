@@ -5,7 +5,8 @@
  * confirm Dine-in Cash Payments at the counter ("Mark as Paid"), and inspect receipts.
  */
 
-$adminTitle = 'Manage Orders & Cash Payments';
+require_once __DIR__ . '/lang.php';
+$adminTitle = adminT('Manage Orders & Cash Payments', '注文・現金支払い管理');
 require_once __DIR__ . '/header.php';
 
 ensureOrderPaymentColumns($pdo);
@@ -38,11 +39,11 @@ function buildOrdersReturnUrl(int $viewId, string $viewTab, string $filterStatus
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isAdmin()) {
         http_response_code(403);
-        exit('Forbidden: Authorized staff only.');
+        exit(adminT('Forbidden: Authorized staff only.', 'アクセス権限がありません（管理者専用）。'));
     }
 
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        setFlash('danger', 'Security token expired. Please refresh and try again.');
+        setFlash('danger', adminT('Security token expired. Please refresh and try again.', 'セキュリティトークンの有効期限が切れました。ページを再読み込みして再度お試しください。'));
         header('Location: ' . buildOrdersReturnUrl($viewId, $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder));
         exit;
     }
@@ -58,7 +59,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if ($orderId > 0 && in_array($newStatus, $valid, true)) {
             $upd = $pdo->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ?");
             $upd->execute([$newStatus, $orderId]);
-            setFlash('success', "Order #{$orderId} status changed to '{$newStatus}'.");
+            $statusDisp = adminOrderStatusLabel($newStatus);
+            setFlash('success', adminT(
+                "Order #{$orderId} status changed to '{$statusDisp}'.",
+                "注文 #{$orderId} のステータスを「{$statusDisp}」に変更しました。"
+            ));
         }
         header('Location: ' . buildOrdersReturnUrl($viewId, $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder));
         exit;
@@ -75,11 +80,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $target = $checkStmt->fetch();
 
             if (!$target) {
-                setFlash('danger', 'Order not found.');
+                setFlash('danger', adminT('Order not found.', '注文が見つかりません。'));
             } elseif (strtolower((string)$target['payment_method']) !== 'cash') {
-                setFlash('warning', "Order {$target['order_number']} is not a Cash payment order.");
+                setFlash('warning', adminT(
+                    "Order {$target['order_number']} is not a Cash payment order.",
+                    "注文 {$target['order_number']} は現金払いの注文ではありません。"
+                ));
             } elseif (strtolower((string)$target['payment_status']) === 'paid') {
-                setFlash('info', "Order {$target['order_number']} is already marked as Paid.");
+                setFlash('info', adminT(
+                    "Order {$target['order_number']} is already marked as Paid.",
+                    "注文 {$target['order_number']} はすでにお支払い済みです。"
+                ));
             } else {
                 // Atomic update: strictly updates pending cash order, records exact timestamp & confirming staff member
                 $upd = $pdo->prepare("
@@ -95,12 +106,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $upd->execute([$staffId, $orderId]);
 
                 if ($upd->rowCount() === 1) {
+                    $amtFormatted = formatPrice((int)$target['grand_total']);
                     setFlash(
                         'success',
-                        "Cash payment confirmed for Order {$target['order_number']} (" . formatPrice((int)$target['grand_total']) . "). Payment status updated to PAID and customer receipt updated automatically."
+                        adminT(
+                            "Cash payment confirmed for Order {$target['order_number']} ({$amtFormatted}). Payment status updated to PAID and customer receipt updated automatically.",
+                            "注文 {$target['order_number']}（{$amtFormatted}）の現金お支払いを確認しました。お支払い状況が「お支払い済み」となり、お客様の領収書も自動更新されました。"
+                        )
                     );
                 } else {
-                    setFlash('info', "Order {$target['order_number']} could not be updated (it may already be paid).");
+                    setFlash('info', adminT(
+                        "Order {$target['order_number']} could not be updated (it may already be paid).",
+                        "注文 {$target['order_number']} を更新できませんでした（すでにお支払い済みの可能性があります）。"
+                    ));
                 }
             }
         }
@@ -185,28 +203,32 @@ $orders = $ordersStmt->fetchAll();
     $selPairingDisc = (int)($selectedOrder['pairing_discount_total'] ?? 0);
     $selGameDisc = (int)($selectedOrder['game_discount_total'] ?? 0);
     $selEligibleSub = (int)$selectedOrder['subtotal'] + $selPairingDisc;
+    $detailConfirmMsg = adminT(
+        'Confirm exact cash payment of ' . formatPrice($selectedOrder['grand_total']) . ' received for Order ' . $selectedOrder['order_number'] . '? This will immediately mark the order as PAID.',
+        '注文 ' . $selectedOrder['order_number'] . ' の現金 ' . formatPrice($selectedOrder['grand_total']) . ' を受領済みとして確定しますか？ただちに「お支払い済み」に更新されます。'
+    );
 ?>
     <!-- Detailed Order & Cash Payment Verification View -->
     <div class="admin-card" style="max-width:940px; margin:0 auto 30px auto;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:20px; padding-bottom:14px; border-bottom:1px solid var(--color-border);">
             <div>
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                    <h2 style="font-size:1.45rem; margin:0;">Order #<?= e($selectedOrder['order_number']); ?></h2>
-                    <?= renderPaymentStatusBadge($selectedOrder['payment_status']); ?>
-                    <?= renderOrderStatusBadge($selectedOrder['status']); ?>
+                    <h2 style="font-size:1.45rem; margin:0;"><?= e(adminT('Order #', '注文番号 #')); ?><?= e($selectedOrder['order_number']); ?></h2>
+                    <?= renderAdminPaymentStatusBadge($selectedOrder['payment_status']); ?>
+                    <?= renderAdminOrderStatusBadge($selectedOrder['status']); ?>
                 </div>
                 <div style="font-size:0.85rem; color:var(--color-secondary-text); margin-top:4px;">
-                    Placed on <?= date('Y/m/d H:i', strtotime($selectedOrder['created_at'])); ?>
+                    <?= e(adminT('Placed on', '注文日時:')); ?> <?= date('Y/m/d H:i', strtotime($selectedOrder['created_at'])); ?>
                 </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <a href="../public/order-confirmation.php?order=<?= urlencode($selectedOrder['order_number']); ?>" target="_blank" class="btn btn-secondary btn-sm">
-                    <?= $selIsPaid ? 'Official Receipt' : 'Order Confirmation'; ?>
+                    <?= e($selIsPaid ? adminT('Official Receipt', '公式領収書') : adminT('Order Confirmation', '注文確認書')); ?>
                 </a>
                 <a href="../public/receipt-pdf.php?order=<?= urlencode($selectedOrder['order_number']); ?>" class="btn btn-secondary btn-sm">
-                    <?= $selIsPaid ? 'Download Receipt PDF' : 'Download Confirmation PDF'; ?>
+                    <?= e($selIsPaid ? adminT('Download Receipt PDF', '領収書PDFをダウンロード') : adminT('Download Confirmation PDF', '注文確認書PDFをダウンロード')); ?>
                 </a>
-                <a href="<?= e(buildOrdersReturnUrl(0, $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder)); ?>" class="btn btn-secondary btn-sm">&larr; Back to Orders List</a>
+                <a href="<?= e(buildOrdersReturnUrl(0, $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder)); ?>" class="btn btn-secondary btn-sm">&larr; <?= e(adminT('Back to Orders List', '注文一覧に戻る')); ?></a>
             </div>
         </div>
 
@@ -215,20 +237,24 @@ $orders = $ordersStmt->fetchAll();
             <div style="background:#FFF9EE; border:1px solid #E8C68E; border-left:4px solid #B88235; border-radius:var(--radius-sm); padding:18px 22px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
                 <div>
                     <div style="font-size:0.88rem; font-weight:800; color:#8A5616; letter-spacing:0.05em; margin-bottom:4px;">
-                        COUNTER CASH PAYMENT VERIFICATION &mdash; PAYMENT PENDING
+                        <?= e(adminT('COUNTER CASH PAYMENT VERIFICATION — PAYMENT PENDING', '店頭レジ 現金支払い確認 — お支払い待ち')); ?>
                     </div>
                     <p style="margin:0; font-size:0.92rem; color:var(--color-text-primary);">
-                        Verify the ordered items and collect exact cash amount <strong><?= formatPrice($selectedOrder['grand_total']); ?></strong> at the counter before confirming.
+                        <?php if (isAdminJapanese()): ?>
+                            注文内容をご確認のうえ、店頭レジにて現金 <strong><?= formatPrice($selectedOrder['grand_total']); ?></strong> を受領してから確定してください。
+                        <?php else: ?>
+                            Verify the ordered items and collect exact cash amount <strong><?= formatPrice($selectedOrder['grand_total']); ?></strong> at the counter before confirming.
+                        <?php endif; ?>
                     </p>
                 </div>
                 <form action="<?= e(buildOrdersReturnUrl($selectedOrder['id'], $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder)); ?>" method="POST" style="margin:0;"
-                      onsubmit="return confirm('Confirm exact cash payment of <?= e(formatPrice($selectedOrder['grand_total'])); ?> received for Order <?= e($selectedOrder['order_number']); ?>? This will immediately mark the order as PAID.');">
+                      onsubmit="return confirm('<?= e($detailConfirmMsg); ?>');">
                     <input type="hidden" name="action" value="mark_cash_paid">
                     <input type="hidden" name="csrf_token" value="<?= getCsrfToken(); ?>">
                     <input type="hidden" name="order_id" value="<?= $selectedOrder['id']; ?>">
                     <input type="hidden" name="return_to_view" value="<?= $selectedOrder['id']; ?>">
                     <button type="submit" class="btn btn-primary" style="background:#2E7D32; border-color:#2E7D32; font-weight:700;">
-                        Mark as Paid
+                        <?= e(adminT('Mark as Paid', '支払い済みにする')); ?>
                     </button>
                 </form>
             </div>
@@ -236,12 +262,12 @@ $orders = $ordersStmt->fetchAll();
             <div style="background:#F1FAF0; border:1px solid #B8E4AE; border-left:4px solid #2E7D32; border-radius:var(--radius-sm); padding:14px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div>
                     <div style="font-size:0.86rem; font-weight:800; color:#265B1D; letter-spacing:0.05em;">
-                        PAYMENT COMPLETED &mdash; PAID
+                        <?= e(adminT('PAYMENT COMPLETED — PAID', 'お支払い完了 — 支払い済み')); ?>
                     </div>
                     <div style="font-size:0.86rem; color:#2B5E23; margin-top:3px;">
-                        Confirmed at: <strong><?= e($selPaidAt ?: date('Y/m/d H:i', strtotime($selectedOrder['created_at']))); ?></strong>
+                        <?= e(adminT('Confirmed at:', '確認日時:')); ?> <strong><?= e($selPaidAt ?: date('Y/m/d H:i', strtotime($selectedOrder['created_at']))); ?></strong>
                         <?php if ($selConfirmedBy !== ''): ?>
-                            &bull; Confirmed by staff: <strong><?= e($selConfirmedBy); ?></strong>
+                            &bull; <?= e(adminT('Confirmed by staff:', '確認スタッフ:')); ?> <strong><?= e($selConfirmedBy); ?></strong>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -254,8 +280,8 @@ $orders = $ordersStmt->fetchAll();
         <!-- Order Fulfillment Status Update Form -->
         <div style="background:#FAF6F7; border:1px solid var(--color-dusty-rose); border-radius:var(--radius-sm); padding:14px 20px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px;">
             <div style="display:flex; align-items:center; gap:12px;">
-                <strong>Order Status:</strong>
-                <?= renderOrderStatusBadge($selectedOrder['status']); ?>
+                <strong><?= e(adminT('Order Status:', '注文ステータス:')); ?></strong>
+                <?= renderAdminOrderStatusBadge($selectedOrder['status']); ?>
             </div>
             <form action="<?= e(buildOrdersReturnUrl($selectedOrder['id'], $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder)); ?>" method="POST" style="display:flex; align-items:center; gap:10px; margin:0;">
                 <input type="hidden" name="action" value="update_order_status">
@@ -265,53 +291,55 @@ $orders = $ordersStmt->fetchAll();
                     <?php
                     $allStatuses = ['Order Received', 'Preparing', 'Ready for Pickup', 'Out for Delivery', 'Completed', 'Delivered', 'Cancelled'];
                     foreach ($allStatuses as $st): ?>
-                        <option value="<?= $st; ?>" <?= $selectedOrder['status'] === $st ? 'selected' : ''; ?>><?= $st; ?></option>
+                        <option value="<?= e($st); ?>" <?= $selectedOrder['status'] === $st ? 'selected' : ''; ?>><?= e(adminOrderStatusLabel($st)); ?></option>
                     <?php endforeach; ?>
                 </select>
-                <button type="submit" class="btn btn-primary btn-sm">Update Status</button>
+                <button type="submit" class="btn btn-primary btn-sm"><?= e(adminT('Update Status', 'ステータスを更新')); ?></button>
             </form>
         </div>
 
         <!-- Customer & Fulfillment Breakdown -->
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:24px; font-size:0.95rem;">
             <div style="background:#FFFDFD; border:1px solid var(--color-border); padding:16px; border-radius:var(--radius-sm);">
-                <h4 style="color:var(--color-deep-plum); margin-bottom:10px;">Customer &amp; Payment Details</h4>
-                <p><strong>Name:</strong> <?= e($selectedOrder['customer_name']); ?></p>
-                <p><strong>Email:</strong> <?= e($selectedOrder['customer_email']); ?></p>
-                <p><strong>Phone:</strong> <?= e($selectedOrder['customer_phone']); ?></p>
-                <p><strong>Payment Method:</strong> <?= e(formatPaymentMethodLabel($selectedOrder['payment_method'], $selectedOrder['payment_provider'] ?? null)); ?></p>
-                <p><strong>Payment Status:</strong> <?= renderPaymentStatusBadge($selectedOrder['payment_status']); ?></p>
+                <h4 style="color:var(--color-deep-plum); margin-bottom:10px;"><?= e(adminT('Customer & Payment Details', 'お客様・お支払い情報')); ?></h4>
+                <p><strong><?= e(adminT('Name:', '氏名:')); ?></strong> <?= e($selectedOrder['customer_name']); ?></p>
+                <p><strong><?= e(adminT('Email:', 'メール:')); ?></strong> <?= e($selectedOrder['customer_email']); ?></p>
+                <p><strong><?= e(adminT('Phone:', '電話番号:')); ?></strong> <?= e($selectedOrder['customer_phone']); ?></p>
+                <p><strong><?= e(adminT('Payment Method:', 'お支払い方法:')); ?></strong> <?= e(adminPaymentMethodLabel($selectedOrder['payment_method'], $selectedOrder['payment_provider'] ?? null)); ?></p>
+                <p><strong><?= e(adminT('Payment Status:', 'お支払い状況:')); ?></strong> <?= renderAdminPaymentStatusBadge($selectedOrder['payment_status']); ?></p>
                 <?php if ($selIsPaid && $selPaidAt): ?>
-                    <p><strong>Paid At:</strong> <?= e($selPaidAt); ?></p>
+                    <p><strong><?= e(adminT('Paid At:', '支払い確認日時:')); ?></strong> <?= e($selPaidAt); ?></p>
                 <?php endif; ?>
                 <?php if ($selConfirmedBy !== ''): ?>
-                    <p><strong>Confirmed By:</strong> <?= e($selConfirmedBy); ?></p>
+                    <p><strong><?= e(adminT('Confirmed By:', '確認スタッフ:')); ?></strong> <?= e($selConfirmedBy); ?></p>
                 <?php endif; ?>
             </div>
 
             <div style="background:#FFFDFD; border:1px solid var(--color-border); padding:16px; border-radius:var(--radius-sm);">
                 <h4 style="color:var(--color-deep-plum); margin-bottom:10px;">
-                    <?= $isDelivery ? 'Delivery Details' : ($isDineIn ? 'Dine-in (店内) Details' : 'Store Pickup Details'); ?>
+                    <?= e($isDelivery
+                        ? adminT('Delivery Details', '配達詳細')
+                        : ($isDineIn ? adminT('Dine-in (店内) Details', '店内飲食詳細') : adminT('Store Pickup Details', '店舗受取詳細'))); ?>
                 </h4>
-                <p><strong>Fulfillment Method:</strong> <?= e(formatFulfillmentLabel($fType)); ?></p>
+                <p><strong><?= e(adminT('Fulfillment Method:', '受け取り方法:')); ?></strong> <?= e(adminFulfillmentLabel($fType)); ?></p>
                 <?php if ($isDineIn): ?>
-                    <p><strong>Location:</strong> Ginza Boutique Café (In-store dining)</p>
+                    <p><strong><?= e(adminT('Location:', '場所:')); ?></strong> <?= e(adminT('Ginza Boutique Café (In-store dining)', '銀座ブティックカフェ（店内ご飲食）')); ?></p>
                 <?php else: ?>
                     <p>
-                        <strong>Scheduled Date &amp; Time:</strong><br>
+                        <strong><?= e(adminT('Scheduled Date & Time:', '予定日時:')); ?></strong><br>
                         <?= e($isDelivery ? $selectedOrder['delivery_date'] . ' @ ' . $selectedOrder['delivery_time'] : $selectedOrder['pickup_date'] . ' @ ' . $selectedOrder['pickup_time']); ?>
                     </p>
                 <?php endif; ?>
                 <?php if ($isDelivery): ?>
-                    <p><strong>Address:</strong> <?= e($selectedOrder['address']); ?> <?= e($selectedOrder['apartment']); ?> (〒<?= e($selectedOrder['postal_code']); ?>)</p>
-                    <p><strong>Distance Tier:</strong> <?= $selectedOrder['distance_km']; ?> km</p>
+                    <p><strong><?= e(adminT('Address:', 'お届け先住所:')); ?></strong> <?= e($selectedOrder['address']); ?> <?= e($selectedOrder['apartment']); ?> (〒<?= e($selectedOrder['postal_code']); ?>)</p>
+                    <p><strong><?= e(adminT('Distance Tier:', '配達距離区分:')); ?></strong> <?= $selectedOrder['distance_km']; ?> km</p>
                 <?php endif; ?>
             </div>
         </div>
 
         <?php if (!empty($selectedOrder['notes'])): ?>
             <div style="background:#FFF9F6; border-left:3px solid var(--color-warning); padding:12px; border-radius:var(--radius-sm); margin-bottom:24px; font-size:0.9rem;">
-                <strong>Special Notes:</strong> <?= e($selectedOrder['notes']); ?>
+                <strong><?= e(adminT('Special Notes:', 'ご要望・備考:')); ?></strong> <?= e($selectedOrder['notes']); ?>
             </div>
         <?php endif; ?>
 
@@ -319,10 +347,10 @@ $orders = $ordersStmt->fetchAll();
         <table class="admin-table" style="margin-bottom:20px;">
             <thead>
                 <tr>
-                    <th>Item</th>
-                    <th style="text-align:center;">Qty</th>
-                    <th style="text-align:right;">Unit Price (JPY)</th>
-                    <th style="text-align:right;">Line Total</th>
+                    <th><?= e(adminT('Item', '商品名')); ?></th>
+                    <th style="text-align:center;"><?= e(adminT('Qty', '数量')); ?></th>
+                    <th style="text-align:right;"><?= e(adminT('Unit Price (JPY)', '単価（税込）')); ?></th>
+                    <th style="text-align:right;"><?= e(adminT('Line Total', '小計')); ?></th>
                 </tr>
             </thead>
             <tbody>
@@ -332,7 +360,7 @@ $orders = $ordersStmt->fetchAll();
                             <strong><?= e($item['product_name']); ?></strong>
                             <?php if (!empty($item['discount_amount']) && (int)$item['discount_amount'] > 0): ?>
                                 <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.75rem; padding:2px 6px; margin-left:4px;">
-                                    Pairing Discount (-<?= formatPrice($item['discount_amount']); ?>)
+                                    <?= e(adminT('Pairing Discount', 'ペアリング割引')); ?> (-<?= formatPrice($item['discount_amount']); ?>)
                                 </span>
                             <?php endif; ?>
                             <?php if (!empty($item['customization_summary'])): ?>
@@ -359,41 +387,41 @@ $orders = $ordersStmt->fetchAll();
         <!-- Totals Summary -->
         <div style="max-width:340px; margin-left:auto; font-size:0.95rem;">
             <div class="summary-row">
-                <span>Product Subtotal:</span>
+                <span><?= e(adminT('Product Subtotal:', '商品小計:')); ?></span>
                 <span><?= formatPrice($selEligibleSub); ?></span>
             </div>
             <?php if ($selPairingDisc > 0): ?>
                 <div class="summary-row" style="color:#2E7D32; font-weight:600;">
-                    <span>Pairing Bundle Discount:</span>
+                    <span><?= e(adminT('Pairing Bundle Discount:', 'ペアリングセット割引:')); ?></span>
                     <span>-<?= formatPrice($selPairingDisc); ?></span>
                 </div>
             <?php endif; ?>
             <?php if ($selGameDisc > 0): ?>
                 <div class="summary-row" style="color:#2E7D32; font-weight:600;">
-                    <span>Mini-Game Discount:</span>
+                    <span><?= e(adminT('Mini-Game Discount:', 'ミニゲーム割引:')); ?></span>
                     <span>-<?= formatPrice($selGameDisc); ?></span>
                 </div>
             <?php endif; ?>
             <?php if ((int)$selectedOrder['customization_total'] > 0): ?>
                 <div class="summary-row">
-                    <span>Customization Total:</span>
+                    <span><?= e(adminT('Customization Total:', 'カスタマイズ合計:')); ?></span>
                     <span><?= formatPrice($selectedOrder['customization_total']); ?></span>
                 </div>
             <?php endif; ?>
             <?php if ((int)$selectedOrder['service_fee'] > 0): ?>
                 <div class="summary-row">
-                    <span>Service Fee:</span>
+                    <span><?= e(adminT('Service Fee:', 'サービス料:')); ?></span>
                     <span><?= formatPrice($selectedOrder['service_fee']); ?></span>
                 </div>
             <?php endif; ?>
             <?php if ((int)$selectedOrder['delivery_fee'] > 0): ?>
                 <div class="summary-row">
-                    <span>Delivery Fee:</span>
+                    <span><?= e(adminT('Delivery Fee:', '配送料:')); ?></span>
                     <span><?= formatPrice($selectedOrder['delivery_fee']); ?></span>
                 </div>
             <?php endif; ?>
             <div class="summary-row grand-total-row">
-                <span>Total Amount:</span>
+                <span><?= e(adminT('Total Amount:', 'お支払い合計:')); ?></span>
                 <span><?= formatPrice($selectedOrder['grand_total']); ?></span>
             </div>
         </div>
@@ -404,26 +432,31 @@ $orders = $ordersStmt->fetchAll();
 <div class="admin-card">
     <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:18px; flex-wrap:wrap; gap:14px;">
         <div>
-            <h2 style="font-size:1.45rem; margin:0 0 4px 0;">Order &amp; Cash Payment Management (<?= count($orders); ?>)</h2>
+            <h2 style="font-size:1.45rem; margin:0 0 4px 0;">
+                <?= e(adminT('Order & Cash Payment Management', '注文・現金支払い管理')); ?> (<?= count($orders); ?>)
+            </h2>
             <p style="font-size:0.86rem; color:var(--color-secondary-text); margin:0;">
-                Search by Order Number, filter by Payment Status, and confirm Dine-in Cash Payments at the counter.
+                <?= e(adminT(
+                    'Search by Order Number, filter by Payment Status, and confirm Dine-in Cash Payments at the counter.',
+                    '注文番号での検索、お支払い状況での絞り込み、店頭レジでの現金支払い確定を行えます。'
+                )); ?>
             </p>
         </div>
 
         <!-- Primary Cash Payment View Tabs -->
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <a href="orders.php?tab=all" class="btn btn-sm <?= $viewTab === 'all' && $filterPaymentStatus === 'all' ? 'btn-primary' : 'btn-cream'; ?>">
-                All Orders (<?= $allOrdersCount; ?>)
+                <?= e(adminT('All Orders', 'すべての注文')); ?> (<?= $allOrdersCount; ?>)
             </a>
             <a href="orders.php?tab=pending_cash" class="btn btn-sm <?= $viewTab === 'pending_cash' ? 'btn-primary' : 'btn-cream'; ?>"
                style="<?= $viewTab !== 'pending_cash' && $pendingCashCount > 0 ? 'border-color:#D9A75E; color:#8A5616; background:#FFF8EB;' : ''; ?>">
-                Pending Cash Orders (<?= $pendingCashCount; ?>)
+                <?= e(adminT('Pending Cash Orders', '現金お支払い待ち')); ?> (<?= $pendingCashCount; ?>)
                 <?php if ($pendingCashAmount > 0): ?>
                     &middot; <?= formatPrice($pendingCashAmount); ?>
                 <?php endif; ?>
             </a>
             <a href="orders.php?tab=paid" class="btn btn-sm <?= $viewTab === 'paid' ? 'btn-primary' : 'btn-cream'; ?>">
-                Paid Orders (<?= $paidOrdersCount; ?>)
+                <?= e(adminT('Paid Orders', 'お支払い済み注文')); ?> (<?= $paidOrdersCount; ?>)
             </a>
         </div>
     </div>
@@ -434,30 +467,30 @@ $orders = $ordersStmt->fetchAll();
             <input type="text"
                    name="search"
                    value="<?= e($searchOrder); ?>"
-                   placeholder="Search by Order Number (e.g. SWC-20261201-...) or Customer Name"
+                   placeholder="<?= e(adminT('Search by Order Number (e.g. SWC-20261201-...) or Customer Name', '注文番号（例: SWC-20261201-...）またはお客様名で検索')); ?>"
                    class="form-control"
                    style="font-size:0.88rem;">
         </div>
 
         <select name="payment_status" class="form-control" style="width:auto; font-size:0.86rem;">
-            <option value="all" <?= $filterPaymentStatus === 'all' ? 'selected' : ''; ?>>All Payment Statuses</option>
-            <option value="pending" <?= $filterPaymentStatus === 'pending' ? 'selected' : ''; ?>>Payment Pending</option>
-            <option value="paid" <?= $filterPaymentStatus === 'paid' ? 'selected' : ''; ?>>Paid</option>
+            <option value="all" <?= $filterPaymentStatus === 'all' ? 'selected' : ''; ?>><?= e(adminT('All Payment Statuses', 'すべてのお支払い状況')); ?></option>
+            <option value="pending" <?= $filterPaymentStatus === 'pending' ? 'selected' : ''; ?>><?= e(adminT('Payment Pending', 'お支払い待ち')); ?></option>
+            <option value="paid" <?= $filterPaymentStatus === 'paid' ? 'selected' : ''; ?>><?= e(adminT('Paid', 'お支払い済み')); ?></option>
         </select>
 
         <select name="status" class="form-control" style="width:auto; font-size:0.86rem;">
-            <option value="all" <?= $filterStatus === 'all' ? 'selected' : ''; ?>>All Order Statuses</option>
+            <option value="all" <?= $filterStatus === 'all' ? 'selected' : ''; ?>><?= e(adminT('All Order Statuses', 'すべての注文ステータス')); ?></option>
             <?php
             $statuses = ['Order Received', 'Preparing', 'Ready for Pickup', 'Out for Delivery', 'Completed', 'Delivered', 'Cancelled'];
             foreach ($statuses as $stVal): ?>
-                <option value="<?= e($stVal); ?>" <?= $filterStatus === $stVal ? 'selected' : ''; ?>><?= e($stVal); ?></option>
+                <option value="<?= e($stVal); ?>" <?= $filterStatus === $stVal ? 'selected' : ''; ?>><?= e(adminOrderStatusLabel($stVal)); ?></option>
             <?php endforeach; ?>
         </select>
 
-        <button type="submit" class="btn btn-primary btn-sm">Search / Filter</button>
+        <button type="submit" class="btn btn-primary btn-sm"><?= e(adminT('Search / Filter', '検索・絞り込み')); ?></button>
 
         <?php if ($searchOrder !== '' || $filterPaymentStatus !== 'all' || $filterStatus !== 'all' || $viewTab !== 'all'): ?>
-            <a href="orders.php" class="btn btn-secondary btn-sm">Reset</a>
+            <a href="orders.php" class="btn btn-secondary btn-sm"><?= e(adminT('Reset', 'リセット')); ?></a>
         <?php endif; ?>
     </form>
 
@@ -465,22 +498,22 @@ $orders = $ordersStmt->fetchAll();
         <table class="admin-table">
             <thead>
                 <tr>
-                    <th>Order #</th>
-                    <th>Order Date</th>
-                    <th>Customer</th>
-                    <th>Fulfillment</th>
-                    <th>Payment Method</th>
-                    <th>Total Amount</th>
-                    <th>Payment Status</th>
-                    <th>Order Status</th>
-                    <th>Action</th>
+                    <th><?= e(adminT('Order #', '注文番号')); ?></th>
+                    <th><?= e(adminT('Order Date', '注文日時')); ?></th>
+                    <th><?= e(adminT('Customer', 'お客様')); ?></th>
+                    <th><?= e(adminT('Fulfillment', '受け取り方法')); ?></th>
+                    <th><?= e(adminT('Payment Method', 'お支払い方法')); ?></th>
+                    <th><?= e(adminT('Total Amount', '合計金額')); ?></th>
+                    <th><?= e(adminT('Payment Status', 'お支払い状況')); ?></th>
+                    <th><?= e(adminT('Order Status', '注文ステータス')); ?></th>
+                    <th><?= e(adminT('Action', '操作')); ?></th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($orders)): ?>
                     <tr>
                         <td colspan="9" style="text-align:center; color:var(--color-secondary-text); padding:26px;">
-                            No orders match the current search or filter criteria.
+                            <?= e(adminT('No orders match the current search or filter criteria.', '現在の検索・絞り込み条件に一致する注文はありません。')); ?>
                         </td>
                     </tr>
                 <?php else: ?>
@@ -489,10 +522,14 @@ $orders = $ordersStmt->fetchAll();
                         $sched = match($fType) {
                             'delivery' => trim(($ord['delivery_date'] ?? '') . ' ' . ($ord['delivery_time'] ?? '')),
                             'pickup' => trim(($ord['pickup_date'] ?? '') . ' ' . ($ord['pickup_time'] ?? '')),
-                            default => 'In-store',
+                            default => adminT('In-store', '店内'),
                         };
                         $rowIsCashPending = (strtolower((string)$ord['payment_method']) === 'cash' && strtolower((string)$ord['payment_status']) === 'pending');
                         $rowPaidAt = !empty($ord['paid_at']) ? date('Y/m/d H:i', strtotime($ord['paid_at'])) : null;
+                        $rowConfirmMsg = adminT(
+                            'Confirm exact cash payment of ' . formatPrice($ord['grand_total']) . ' received for Order ' . $ord['order_number'] . '?',
+                            '注文 ' . $ord['order_number'] . ' の現金 ' . formatPrice($ord['grand_total']) . ' を受領済みとして確定しますか？'
+                        );
                     ?>
                         <tr style="<?= $rowIsCashPending ? 'background:#FFFBF3;' : ''; ?>">
                             <td>
@@ -505,38 +542,38 @@ $orders = $ordersStmt->fetchAll();
                             </td>
                             <td>
                                 <span class="badge <?= $fType === 'delivery' ? 'badge-limited' : 'badge-available'; ?>">
-                                    <?= e(formatFulfillmentLabel($fType)); ?>
+                                    <?= e(adminFulfillmentLabel($fType)); ?>
                                 </span>
                                 <div style="font-size:0.75rem; color:var(--color-secondary-text); margin-top:2px;"><?= e($sched); ?></div>
                             </td>
                             <td>
-                                <strong><?= e(formatPaymentMethodLabel($ord['payment_method'], $ord['payment_provider'] ?? null)); ?></strong>
+                                <strong><?= e(adminPaymentMethodLabel($ord['payment_method'], $ord['payment_provider'] ?? null)); ?></strong>
                             </td>
                             <td style="font-weight:700; color:var(--color-deep-plum); white-space:nowrap;">
                                 <?= formatPrice($ord['grand_total']); ?>
                             </td>
                             <td>
-                                <?= renderPaymentStatusBadge($ord['payment_status'] ?? 'pending'); ?>
+                                <?= renderAdminPaymentStatusBadge($ord['payment_status'] ?? 'pending'); ?>
                                 <?php if (strtolower((string)$ord['payment_status']) === 'paid' && $rowPaidAt): ?>
                                     <div style="font-size:0.72rem; color:#2E7D32; margin-top:3px; white-space:nowrap;">
                                         <?= e($rowPaidAt); ?>
                                     </div>
                                 <?php endif; ?>
                             </td>
-                            <td><?= renderOrderStatusBadge($ord['status']); ?></td>
+                            <td><?= renderAdminOrderStatusBadge($ord['status']); ?></td>
                             <td style="white-space:nowrap;">
                                 <div style="display:flex; gap:6px; align-items:center;">
                                     <a href="<?= e(buildOrdersReturnUrl((int)$ord['id'], $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder)); ?>" class="btn btn-secondary btn-sm" style="padding:4px 10px; font-size:0.75rem;">
-                                        Details
+                                        <?= e(adminT('Details', '詳細')); ?>
                                     </a>
                                     <?php if ($rowIsCashPending): ?>
                                         <form action="<?= e(buildOrdersReturnUrl(0, $viewTab, $filterStatus, $filterPaymentStatus, $searchOrder)); ?>" method="POST" style="margin:0; display:inline;"
-                                              onsubmit="return confirm('Confirm exact cash payment of <?= e(formatPrice($ord['grand_total'])); ?> received for Order <?= e($ord['order_number']); ?>?');">
+                                              onsubmit="return confirm('<?= e($rowConfirmMsg); ?>');">
                                             <input type="hidden" name="action" value="mark_cash_paid">
                                             <input type="hidden" name="csrf_token" value="<?= getCsrfToken(); ?>">
                                             <input type="hidden" name="order_id" value="<?= $ord['id']; ?>">
                                             <button type="submit" class="btn btn-primary btn-sm" style="padding:4px 10px; font-size:0.75rem; background:#2E7D32; border-color:#2E7D32;">
-                                                Mark as Paid
+                                                <?= e(adminT('Mark as Paid', '支払い済みにする')); ?>
                                             </button>
                                         </form>
                                     <?php endif; ?>

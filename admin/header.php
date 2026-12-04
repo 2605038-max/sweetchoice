@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/language.php';
+require_once __DIR__ . '/lang.php';
 
 $pdo = getDB();
 requireAdmin('login.php');
@@ -19,15 +20,18 @@ $adminUser = getCurrentUser($pdo);
 $adminScript = basename($_SERVER['PHP_SELF']);
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<?= getAdminLang(); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= isset($adminTitle) ? e($adminTitle) . ' | Sweet Choice Staff' : 'Sweet Choice Staff Portal'; ?></title>
+    <title><?= isset($adminTitle) ? e($adminTitle) . ' | ' . e(adminT('Sweet Choice Staff', 'Sweet Choice 管理画面')) : e(adminT('Sweet Choice Staff Portal', 'Sweet Choice スタッフ管理ポータル')); ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../assets/css/style.css">
     <style>
+        body {
+            font-family: 'Plus Jakarta Sans', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
         .admin-nav {
             background: #2D2224;
             color: #FAF4F4;
@@ -218,6 +222,33 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             background: rgba(231, 182, 188, 0.18);
             color: #FFFFFF;
         }
+        .admin-lang-switch {
+            display: inline-flex;
+            align-items: center;
+            background: rgba(231, 182, 188, 0.12);
+            border: 1px solid rgba(231, 182, 188, 0.28);
+            border-radius: 7px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .admin-lang-option {
+            padding: 4px 8px;
+            border-radius: 5px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #EAD6D6;
+            text-decoration: none;
+            line-height: 1.2;
+            transition: background-color 0.16s ease, color 0.16s ease;
+        }
+        .admin-lang-option:hover {
+            color: #FFFFFF;
+            background: rgba(231, 182, 188, 0.18);
+        }
+        .admin-lang-option.active {
+            background: #E7B6BC;
+            color: #2D2224;
+        }
         .admin-menu-toggle {
             display: none;
             align-items: center;
@@ -370,12 +401,12 @@ $adminScript = basename($_SERVER['PHP_SELF']);
 <header class="admin-nav">
     <div class="admin-nav-inner">
         <div class="admin-brand">
-            <a href="index.php" class="admin-brand-link">Sweet Choice Staff</a>
-            <span class="admin-badge">ADMIN</span>
+            <a href="index.php" class="admin-brand-link"><?= e(adminT('Sweet Choice Staff', 'Sweet Choice 管理')); ?></a>
+            <span class="admin-badge"><?= e(adminT('ADMIN', '管理者')); ?></span>
         </div>
 
         <button type="button" class="admin-menu-toggle" id="admin-menu-toggle" aria-expanded="false" aria-controls="admin-menu-links">
-            &#9776; Menu
+            &#9776; <?= e(adminT('Menu', 'メニュー')); ?>
         </button>
 
         <?php
@@ -383,47 +414,52 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         $isNewProductPage = ($adminScript === 'products.php' && (($_GET['action'] ?? '') === 'new'));
         ?>
         <ul class="admin-menu-links" id="admin-menu-links">
-            <li><a href="index.php" class="<?= $adminScript === 'index.php' ? 'active' : ''; ?>">Dashboard</a></li>
+            <li><a href="index.php" class="<?= $adminScript === 'index.php' ? 'active' : ''; ?>"><?= e(adminT('Dashboard', 'ダッシュボード')); ?></a></li>
             <li class="admin-nav-dropdown" id="admin-products-dropdown">
                 <button type="button"
                         class="admin-dropdown-trigger <?= $isProductsOrCats ? 'active' : ''; ?>"
                         id="admin-products-dropdown-btn"
                         aria-haspopup="true"
                         aria-expanded="false">
-                    <span>Products &amp; Categories</span>
+                    <span><?= e(adminT('Products & Categories', '商品・カテゴリー')); ?></span>
                     <span class="admin-dropdown-caret">&#9662;</span>
                 </button>
                 <ul class="admin-dropdown-menu" role="menu">
                     <li>
                         <a href="products.php" class="<?= ($adminScript === 'products.php' && !$isNewProductPage) ? 'sub-active' : ''; ?>">
-                            All Products
+                            <?= e(adminT('All Products', '商品一覧')); ?>
                         </a>
                     </li>
                     <li>
                         <a href="categories.php" class="<?= $adminScript === 'categories.php' ? 'sub-active' : ''; ?>">
-                            Manage Categories
+                            <?= e(adminT('Manage Categories', 'カテゴリー管理')); ?>
                         </a>
                     </li>
                     <li>
                         <a href="products.php?action=new" class="<?= $isNewProductPage ? 'sub-active' : ''; ?>">
-                            + Add New Product
+                            <?= e(adminT('+ Add New Product', '+ 新商品を追加')); ?>
                         </a>
                     </li>
                 </ul>
             </li>
-            <li><a href="tags.php" class="<?= $adminScript === 'tags.php' ? 'active' : ''; ?>">Tags</a></li>
-            <li><a href="pairings.php" class="<?= $adminScript === 'pairings.php' ? 'active' : ''; ?>">Pairings &amp; Discounts</a></li>
-            <li><a href="banners.php" class="<?= $adminScript === 'banners.php' ? 'active' : ''; ?>">Banners</a></li>
-            <li><a href="orders.php" class="<?= $adminScript === 'orders.php' ? 'active' : ''; ?>">Orders</a></li>
-            <li><a href="users.php" class="<?= $adminScript === 'users.php' ? 'active' : ''; ?>">Users</a></li>
-            <li><a href="reviews.php" class="<?= $adminScript === 'reviews.php' ? 'active' : ''; ?>">Reviews</a></li>
-            <li><a href="settings.php" class="<?= $adminScript === 'settings.php' ? 'active' : ''; ?>">Settings</a></li>
+            <li><a href="tags.php" class="<?= $adminScript === 'tags.php' ? 'active' : ''; ?>"><?= e(adminT('Tags', 'タグ')); ?></a></li>
+            <li><a href="pairings.php" class="<?= $adminScript === 'pairings.php' ? 'active' : ''; ?>"><?= e(adminT('Pairings & Discounts', 'ペアリング・割引')); ?></a></li>
+            <li><a href="banners.php" class="<?= $adminScript === 'banners.php' ? 'active' : ''; ?>"><?= e(adminT('Banners', 'バナー')); ?></a></li>
+            <li><a href="orders.php" class="<?= $adminScript === 'orders.php' ? 'active' : ''; ?>"><?= e(adminT('Orders', '注文管理')); ?></a></li>
+            <li><a href="users.php" class="<?= $adminScript === 'users.php' ? 'active' : ''; ?>"><?= e(adminT('Users', 'ユーザー')); ?></a></li>
+            <li><a href="reviews.php" class="<?= $adminScript === 'reviews.php' ? 'active' : ''; ?>"><?= e(adminT('Reviews', 'レビュー')); ?></a></li>
+            <li><a href="settings.php" class="<?= $adminScript === 'settings.php' ? 'active' : ''; ?>"><?= e(adminT('Settings', '設定')); ?></a></li>
         </ul>
 
         <div class="admin-nav-actions">
-            <a href="../public/index.php" target="_blank" class="admin-storefront-link">View Storefront &rarr;</a>
+            <div class="admin-lang-switch" role="group" aria-label="<?= e(adminT('Admin Language', '管理画面の言語')); ?>">
+                <a href="<?= e(adminLangUrl('en')); ?>" class="admin-lang-option <?= !isAdminJapanese() ? 'active' : ''; ?>">English</a>
+                <a href="<?= e(adminLangUrl('ja')); ?>" class="admin-lang-option <?= isAdminJapanese() ? 'active' : ''; ?>">日本語</a>
+            </div>
             <span class="admin-nav-divider" aria-hidden="true">|</span>
-            <a href="logout.php" class="admin-logout-link">Log Out</a>
+            <a href="../public/index.php" target="_blank" class="admin-storefront-link"><?= e(adminT('View Storefront', '店舗サイトを見る')); ?> &rarr;</a>
+            <span class="admin-nav-divider" aria-hidden="true">|</span>
+            <a href="logout.php" class="admin-logout-link"><?= e(adminT('Log Out', 'ログアウト')); ?></a>
         </div>
     </div>
 </header>

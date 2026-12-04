@@ -4,8 +4,9 @@
  */
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/lang.php';
 
 logoutUser();
-setFlash('info', 'Logged out of Admin Portal.');
+setFlash('info', adminT('Logged out of Admin Portal.', '管理ポータルからログアウトしました。'));
 header("Location: login.php");
 exit;

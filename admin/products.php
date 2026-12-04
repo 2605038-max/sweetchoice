@@ -4,8 +4,8 @@
  * Create, Read, Update, Delete desserts with ingredients, allergies, customizations, stock, and secure image upload.
  */
 
-
-$adminTitle = 'Manage Desserts';
+require_once __DIR__ . '/lang.php';
+$adminTitle = adminT('Manage Desserts', '商品管理');
 require_once __DIR__ . '/header.php';
 require_once __DIR__ . '/../includes/tags.php';
 
@@ -45,9 +45,12 @@ if ($action === 'delete' && $productId > 0) {
     if (verifyCsrfToken($_GET['csrf_token'] ?? '')) {
         $del = $pdo->prepare("DELETE FROM products WHERE id = ?");
         $del->execute([$productId]);
-        setFlash('success', "Dessert #{$productId} was deleted.");
+        setFlash('success', adminT(
+            "Dessert #{$productId} was deleted.",
+            "商品 #{$productId} を削除しました。"
+        ));
     } else {
-        setFlash('danger', "Invalid CSRF token.");
+        setFlash('danger', adminT("Invalid CSRF token.", "無効なCSRFトークンです。"));
     }
     $redirectUrl = $selectedCategoryId > 0 ? ('products.php?category=' . $selectedCategoryId) : 'products.php';
     header("Location: " . $redirectUrl);
@@ -58,7 +61,7 @@ if ($action === 'delete' && $productId > 0) {
 // Handle Product Create / Update Form POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === 'edit')) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        $errors[] = 'Session token expired. Please try again.';
+        $errors[] = adminT('Session token expired. Please try again.', 'セッショントークンの有効期限が切れました。再度お試しください。');
     } else {
         $categoryId = (int)($_POST['category_id'] ?? 0);
         $nameEn = trim($_POST['name_en'] ?? '');
@@ -87,11 +90,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
 
 
         if (empty($nameEn) || empty($nameJa) || $categoryId <= 0 || $price <= 0) {
-            $errors[] = 'Please fill in English Name, Japanese Name, Category, and valid JPY Price.';
+            $errors[] = adminT(
+                'Please fill in English Name, Japanese Name, Category, and valid JPY Price.',
+                '英語名・日本語名・カテゴリー・有効な価格（円）を入力してください。'
+            );
         }
 
         if ($isSpecialOffer && ($salePrice === null || $salePrice <= 0 || $salePrice >= $price)) {
-            $errors[] = 'Special Offer Sale Price must be greater than ¥0 and lower than the Original Price.';
+            $errors[] = adminT(
+                'Special Offer Sale Price must be greater than ¥0 and lower than the Original Price.',
+                '特別セール価格は ¥1 以上かつ通常価格より低く設定してください。'
+            );
         }
         if (!$isSpecialOffer) {
             $salePrice = null;
@@ -127,14 +136,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
                     $ins->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $salePrice, $isSpecialOffer, $saleStartsAt, $saleEndsAt, $imageFilename, $stock, $availability, $isPopular, $tags]);
                     $productId = (int)$pdo->lastInsertId();
-                    setFlash('success', "New dessert '{$nameEn}' added successfully!");
+                    setFlash('success', adminT(
+                        "New dessert '{$nameEn}' added successfully!",
+                        "新商品「{$nameJa}」を追加しました。"
+                    ));
                 } else {
                     $upd = $pdo->prepare("UPDATE products SET 
                         category_id = ?, name_en = ?, name_ja = ?, slug = ?, description_en = ?, description_ja = ?, 
                         price = ?, sale_price = ?, is_special_offer = ?, sale_starts_at = ?, sale_ends_at = ?, image = ?, stock = ?, availability = ?, is_popular = ?, tags = ?, updated_at = NOW() 
                         WHERE id = ?");
                     $upd->execute([$categoryId, $nameEn, $nameJa, $slug, $descEn, $descJa, $price, $salePrice, $isSpecialOffer, $saleStartsAt, $saleEndsAt, $imageFilename, $stock, $availability, $isPopular, $tags, $productId]);
-                    setFlash('success', "Dessert '{$nameEn}' updated successfully!");
+                    setFlash('success', adminT(
+                        "Dessert '{$nameEn}' updated successfully!",
+                        "商品「{$nameJa}」を更新しました。"
+                    ));
                 }
 
                 // Sync product_tags pivot table (also keeps legacy products.tags synced)
@@ -205,7 +220,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'new' || $action === '
             header("Location: products.php");
             exit;
         } catch (PDOException $e) {
-            $errors[] = 'Database error: ' . $e->getMessage();
+            $errors[] = adminT('Database error: ', 'データベースエラー: ') . $e->getMessage();
         }
     }
 }
@@ -339,8 +354,12 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
     <!-- Form View -->
     <div class="admin-card" style="max-width:960px; margin:0 auto;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; padding-bottom:12px; border-bottom:1px solid var(--color-border);">
-            <h2 style="font-size:1.4rem;"><?= $action === 'new' ? ' Add New Dessert' : 'Edit Dessert #' . $product['id']; ?></h2>
-            <a href="products.php" class="btn btn-secondary btn-sm">&larr; Back to Products</a>
+            <h2 style="font-size:1.4rem;">
+                <?= e($action === 'new'
+                    ? adminT('Add New Dessert', '新商品を追加')
+                    : adminT('Edit Dessert #' . $product['id'], '商品を編集 #' . $product['id'])); ?>
+            </h2>
+            <a href="products.php" class="btn btn-secondary btn-sm">&larr; <?= e(adminT('Back to Products', '商品一覧に戻る')); ?></a>
         </div>
 
 
@@ -362,20 +381,20 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label">Category *</label>
+                    <label class="form-label"><?= e(adminT('Category', 'カテゴリー')); ?> *</label>
                     <select name="category_id" class="form-control" required>
                         <?php if ($action === 'new' && (int)$product['category_id'] <= 0): ?>
-                            <option value="">-- Select a Category --</option>
+                            <option value=""><?= e(adminT('-- Select a Category --', '-- カテゴリーを選択 --')); ?></option>
                         <?php endif; ?>
                         <?php foreach ($categories as $cat): ?>
                             <option value="<?= $cat['id']; ?>" <?= (int)$product['category_id'] === (int)$cat['id'] ? 'selected' : ''; ?>>
-                                <?= e($cat['name_en']); ?> (<?= e($cat['name_ja']); ?>)
+                                <?= e(isAdminJapanese() ? ($cat['name_ja'] . ' (' . $cat['name_en'] . ')') : ($cat['name_en'] . ' (' . $cat['name_ja'] . ')')); ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Original Price (Japanese Yen ¥ / JPY) *</label>
+                    <label class="form-label"><?= e(adminT('Original Price (Japanese Yen ¥ / JPY)', '通常価格（円 / JPY）')); ?> *</label>
                     <input type="number" name="price" class="form-control" required min="0" step="10" value="<?= $product['price']; ?>" placeholder="680">
                 </div>
             </div>
@@ -385,17 +404,22 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
                     <label style="cursor:pointer; display:flex; align-items:center; gap:8px; margin:0;">
                         <input type="checkbox" name="is_special_offer" value="1" <?= !empty($product['is_special_offer']) ? 'checked' : ''; ?>>
-                        <strong>Activate Individual Special Offer Sale Price</strong>
+                        <strong><?= e(adminT('Activate Individual Special Offer Sale Price', '個別スペシャルオファー（セール価格）を有効にする')); ?></strong>
                     </label>
-                    <span style="font-size:0.78rem; color:var(--color-secondary-text);">Synchronized automatically across Special Offers, Categories, Search, Cart &amp; Checkout.</span>
+                    <span style="font-size:0.78rem; color:var(--color-secondary-text);">
+                        <?= e(adminT(
+                            'Synchronized automatically across Special Offers, Categories, Search, Cart & Checkout.',
+                            'スペシャルオファー・カテゴリー・検索・カート・チェックアウト全体に自動反映されます。'
+                        )); ?>
+                    </span>
                 </div>
                 <div class="form-row">
                     <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label">Sale Price (JPY, must be &lt; Original Price)</label>
-                        <input type="number" name="sale_price" class="form-control" min="0" step="10" value="<?= e($product['sale_price'] !== null ? (string)$product['sale_price'] : ''); ?>" placeholder="e.g. 550">
+                        <label class="form-label"><?= e(adminT('Sale Price (JPY, must be < Original Price)', 'セール価格（円・通常価格より低く設定）')); ?></label>
+                        <input type="number" name="sale_price" class="form-control" min="0" step="10" value="<?= e($product['sale_price'] !== null ? (string)$product['sale_price'] : ''); ?>" placeholder="<?= e(adminT('e.g. 550', '例: 550')); ?>">
                     </div>
                     <div class="form-group" style="margin-bottom:0;">
-                        <label class="form-label">Sale End Date &amp; Time (Optional — auto-restores original price after expiry)</label>
+                        <label class="form-label"><?= e(adminT('Sale End Date & Time (Optional — auto-restores original price after expiry)', 'セール終了日時（任意・期限後は通常価格に自動復帰）')); ?></label>
                         <input type="datetime-local" name="sale_ends_at" class="form-control" value="<?= !empty($product['sale_ends_at']) ? date('Y-m-d\TH:i', strtotime($product['sale_ends_at'])) : ''; ?>">
                     </div>
                 </div>
@@ -404,11 +428,11 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label">Product Name (English) *</label>
+                    <label class="form-label"><?= e(adminT('Product Name (English)', '商品名（英語）')); ?> *</label>
                     <input type="text" name="name_en" class="form-control" required value="<?= e($product['name_en']); ?>" placeholder="Strawberry Shortcake">
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Product Name (Japanese) *</label>
+                    <label class="form-label"><?= e(adminT('Product Name (Japanese)', '商品名（日本語）')); ?> *</label>
                     <input type="text" name="name_ja" class="form-control" required value="<?= e($product['name_ja']); ?>" placeholder="極上いちごのショートケーキ">
                 </div>
             </div>
@@ -416,15 +440,15 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label">Stock Quantity *</label>
+                    <label class="form-label"><?= e(adminT('Stock Quantity', '在庫数')); ?> *</label>
                     <input type="number" name="stock" class="form-control" required min="0" value="<?= $product['stock']; ?>">
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Availability Status *</label>
+                    <label class="form-label"><?= e(adminT('Availability Status', '販売ステータス')); ?> *</label>
                     <select name="availability" class="form-control">
-                        <option value="available" <?= $product['availability'] === 'available' ? 'selected' : ''; ?>>Available</option>
-                        <option value="limited" <?= $product['availability'] === 'limited' ? 'selected' : ''; ?>>Limited Stock</option>
-                        <option value="sold_out" <?= $product['availability'] === 'sold_out' ? 'selected' : ''; ?>>Sold Out</option>
+                        <option value="available" <?= $product['availability'] === 'available' ? 'selected' : ''; ?>><?= e(adminT('Available', '販売中')); ?></option>
+                        <option value="limited" <?= $product['availability'] === 'limited' ? 'selected' : ''; ?>><?= e(adminT('Limited Stock', '残りわずか')); ?></option>
+                        <option value="sold_out" <?= $product['availability'] === 'sold_out' ? 'selected' : ''; ?>><?= e(adminT('Sold Out', '売り切れ')); ?></option>
                     </select>
                 </div>
             </div>
@@ -432,11 +456,11 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label">Description (English)</label>
+                    <label class="form-label"><?= e(adminT('Description (English)', '商品説明（英語）')); ?></label>
                     <textarea name="description_en" rows="3" class="form-control"><?= e($product['description_en']); ?></textarea>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Description (Japanese)</label>
+                    <label class="form-label"><?= e(adminT('Description (Japanese)', '商品説明（日本語）')); ?></label>
                     <textarea name="description_ja" rows="3" class="form-control"><?= e($product['description_ja']); ?></textarea>
                 </div>
             </div>
@@ -444,36 +468,37 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <div class="form-group">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                    <label class="form-label" style="margin-bottom:0;">AI Sommelier Recommendation Tags</label>
+                    <label class="form-label" style="margin-bottom:0;"><?= e(adminT('AI Sommelier Recommendation Tags', 'AIソムリエおすすめタグ')); ?></label>
                     <button type="button" id="open-add-tag-btn" class="btn btn-secondary btn-sm" style="padding:5px 12px; font-size:0.8rem;">
-                        + Add New Tag
+                        <?= e(adminT('+ Add New Tag', '+ 新しいタグを追加')); ?>
                     </button>
                 </div>
 
                 <!-- Inline "+ Add New Tag" collapsible panel -->
                 <div id="inline-add-tag-panel" style="display:none; background:#FAF5F5; border:1px solid var(--color-border); border-radius:10px; padding:14px; margin-bottom:14px;">
                     <div style="font-size:0.84rem; font-weight:600; color:var(--color-deep-plum); margin-bottom:10px;">
-                        Create New Bilingual Tag <span style="font-weight:400; color:var(--color-secondary-text);">(saved as OFF on homepage by default)</span>
+                        <?= e(adminT('Create New Bilingual Tag', '新しいバイリンガルタグを作成')); ?>
+                        <span style="font-weight:400; color:var(--color-secondary-text);"><?= e(adminT('(saved as OFF on homepage by default)', '（初期設定はトップページ非表示）')); ?></span>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr 160px auto; gap:10px; align-items:end;">
                         <div>
-                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;">English Name *</label>
-                            <input type="text" id="new-tag-en" class="form-control" placeholder="e.g. Matcha">
+                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;"><?= e(adminT('English Name', '英語名')); ?> *</label>
+                            <input type="text" id="new-tag-en" class="form-control" placeholder="<?= e(adminT('e.g. Matcha', '例: Matcha')); ?>">
                         </div>
                         <div>
-                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;">Japanese Name (日本語)</label>
-                            <input type="text" id="new-tag-ja" class="form-control" placeholder="e.g. 抹茶">
+                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;"><?= e(adminT('Japanese Name (日本語)', '日本語名')); ?></label>
+                            <input type="text" id="new-tag-ja" class="form-control" placeholder="<?= e(adminT('e.g. 抹茶', '例: 抹茶')); ?>">
                         </div>
                         <div>
-                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;">Category</label>
+                            <label style="font-size:0.78rem; display:block; margin-bottom:4px;"><?= e(adminT('Category', 'カテゴリー')); ?></label>
                             <select id="new-tag-cat" class="form-control">
-                                <option value="flavor">Flavor (Step 2)</option>
-                                <option value="feeling">Feeling (Step 1)</option>
+                                <option value="flavor"><?= e(adminT('Flavor (Step 2)', 'フレーバー（ステップ2）')); ?></option>
+                                <option value="feeling"><?= e(adminT('Feeling (Step 1)', '気分（ステップ1）')); ?></option>
                             </select>
                         </div>
                         <div style="display:flex; gap:6px;">
-                            <button type="button" id="save-new-tag-btn" class="btn btn-primary btn-sm">Add</button>
-                            <button type="button" id="cancel-new-tag-btn" class="btn btn-secondary btn-sm">Cancel</button>
+                            <button type="button" id="save-new-tag-btn" class="btn btn-primary btn-sm"><?= e(adminT('Add', '追加')); ?></button>
+                            <button type="button" id="cancel-new-tag-btn" class="btn btn-secondary btn-sm"><?= e(adminT('Cancel', 'キャンセル')); ?></button>
                         </div>
                     </div>
                     <div id="new-tag-feedback" style="font-size:0.8rem; margin-top:8px;"></div>
@@ -532,9 +557,9 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
                 <?php
                 $tagGroupMeta = [
-                    'feeling'    => 'Feeling (Step 1)',
-                    'flavor'     => 'Flavor (Step 2)',
-                    'unassigned' => 'Other / Unassigned',
+                    'feeling'    => adminT('Feeling (Step 1)', '気分（ステップ1）'),
+                    'flavor'     => adminT('Flavor (Step 2)', 'フレーバー（ステップ2）'),
+                    'unassigned' => adminT('Other / Unassigned', 'その他・未分類'),
                 ];
                 foreach ($tagGroupMeta as $groupKey => $groupHeading): ?>
                     <div class="admin-tag-group">
@@ -552,12 +577,25 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                     </div>
                 <?php endforeach; ?>
                 <div style="font-size:0.78rem; color:var(--color-secondary-text); margin-top:4px;">
-                    Click pills to assign Feeling &amp; Flavor tags. Manage homepage visibility and merge duplicates on the <a href="tags.php" style="color:var(--color-accent-rose); text-decoration:underline;">Tags page</a>.
+                    <?php if (isAdminJapanese()): ?>
+                        タグをクリックして「気分」「フレーバー」タグを割り当てます。トップページ表示設定や重複統合は <a href="tags.php" style="color:var(--color-accent-rose); text-decoration:underline;">タグ管理ページ</a> で行えます。
+                    <?php else: ?>
+                        Click pills to assign Feeling &amp; Flavor tags. Manage homepage visibility and merge duplicates on the <a href="tags.php" style="color:var(--color-accent-rose); text-decoration:underline;">Tags page</a>.
+                    <?php endif; ?>
                 </div>
             </div>
 
             <script>
             (function() {
+                const PROD_TAG_I18N = <?= json_encode([
+                    'enterEn' => adminT('Please enter an English tag name.', '英語のタグ名を入力してください。'),
+                    'saving' => adminT('Saving tag...', 'タグを保存しています...'),
+                    'existed' => adminT('Existing tag selected!', '既存のタグを選択しました。'),
+                    'created' => adminT('Tag created (OFF by default) & selected!', 'タグを作成（初期設定OFF）し、選択状態にしました。'),
+                    'failed' => adminT('Could not create tag.', 'タグを作成できませんでした。'),
+                    'netErr' => adminT('Network error creating tag.', 'タグの作成中に通信エラーが発生しました。'),
+                ], JSON_UNESCAPED_UNICODE); ?>;
+
                 function bindTagPill(label) {
                     const cb = label.querySelector('input[type="checkbox"]');
                     if (!cb) return;
@@ -596,12 +634,12 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                         const category = selectCat.value;
                         if (!nameEn) {
                             feedback.style.color = '#A93B4B';
-                            feedback.textContent = 'Please enter an English tag name.';
+                            feedback.textContent = PROD_TAG_I18N.enterEn;
                             return;
                         }
                         saveBtn.disabled = true;
                         feedback.style.color = '#6F595C';
-                        feedback.textContent = 'Saving tag...';
+                        feedback.textContent = PROD_TAG_I18N.saving;
 
                         try {
                             const body = new URLSearchParams({
@@ -644,14 +682,14 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                                 inputEn.value = '';
                                 inputJa.value = '';
                                 feedback.style.color = '#1F6E3D';
-                                feedback.textContent = data.existed ? 'Existing tag selected!' : 'Tag created (OFF by default) & selected!';
+                                feedback.textContent = data.existed ? PROD_TAG_I18N.existed : PROD_TAG_I18N.created;
                             } else {
                                 feedback.style.color = '#A93B4B';
-                                feedback.textContent = data.error || 'Could not create tag.';
+                                feedback.textContent = data.error || PROD_TAG_I18N.failed;
                             }
                         } catch (err) {
                             feedback.style.color = '#A93B4B';
-                            feedback.textContent = 'Network error creating tag.';
+                            feedback.textContent = PROD_TAG_I18N.netErr;
                         } finally {
                             saveBtn.disabled = false;
                         }
@@ -663,19 +701,19 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <div class="form-row">
                 <div class="form-group">
-                    <label class="form-label">Dessert Image (Upload File)</label>
+                    <label class="form-label"><?= e(adminT('Dessert Image (Upload File)', '商品画像（ファイルアップロード）')); ?></label>
                     <input type="file" name="image" class="form-control" accept="image/*">
                     <?php if (!empty($product['image'])): ?>
                         <div style="margin-top:8px; display:flex; align-items:center; gap:10px;">
                             <img src="../uploads/products/<?= e($product['image']); ?>" style="width:60px; height:60px; border-radius:6px; object-fit:cover;">
-                            <span style="font-size:0.8rem; color:var(--color-secondary-text);">Current: <?= e($product['image']); ?></span>
+                            <span style="font-size:0.8rem; color:var(--color-secondary-text);"><?= e(adminT('Current:', '現在の画像:')); ?> <?= e($product['image']); ?></span>
                         </div>
                     <?php endif; ?>
                 </div>
                 <div class="form-group" style="display:flex; align-items:center; gap:10px; margin-top:28px;">
                     <label style="cursor:pointer; display:flex; align-items:center; gap:8px;">
                         <input type="checkbox" name="is_popular" value="1" <?= !empty($product['is_popular']) ? 'checked' : ''; ?>>
-                        <strong>Feature in Popular Items Section on Home Page</strong>
+                        <strong><?= e(adminT('Feature in Popular Items Section on Home Page', 'トップページの「人気商品」セクションに掲載する')); ?></strong>
                     </label>
                 </div>
             </div>
@@ -686,28 +724,28 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
 
             <!-- Associated Ingredients -->
             <div class="form-group">
-                <label class="form-label">Ingredients (Format: <code>English|Japanese</code> per line)</label>
+                <label class="form-label"><?= adminT('Ingredients (Format: <code>English|Japanese</code> per line)', '原材料（1行ごとに <code>英語|日本語</code> 形式で入力）'); ?></label>
                 <textarea name="ingredients" rows="3" class="form-control" placeholder="Hokkaido Fresh Cream|北海道産生クリーム&#10;Organic Wheat Flour|国産小麦粉"><?= e($ingredientsText); ?></textarea>
             </div>
 
 
             <!-- Associated Allergies -->
             <div class="form-group">
-                <label class="form-label">Allergies (Format: <code>English|Japanese</code> per line)</label>
+                <label class="form-label"><?= adminT('Allergies (Format: <code>English|Japanese</code> per line)', 'アレルゲン（1行ごとに <code>英語|日本語</code> 形式で入力）'); ?></label>
                 <textarea name="allergies" rows="2" class="form-control" placeholder="Milk|乳&#10;Eggs|卵&#10;Wheat|小麦"><?= e($allergiesText); ?></textarea>
             </div>
 
 
             <!-- Associated Customizations -->
             <div class="form-group">
-                <label class="form-label"> Customization Options (Format: <code>GroupEn|GroupJa|OptionEn|OptionJa|PriceExtraJPY|isDefault(1/0)</code> per line)</label>
+                <label class="form-label"><?= adminT('Customization Options (Format: <code>GroupEn|GroupJa|OptionEn|OptionJa|PriceExtraJPY|isDefault(1/0)</code> per line)', 'カスタマイズオプション（1行ごとに <code>グループ英語|グループ日本語|選択肢英語|選択肢日本語|追加料金(円)|初期選択(1/0)</code> 形式で入力）'); ?></label>
                 <textarea name="customizations" rows="4" class="form-control" placeholder="Size|サイズ|Petite (4-inch)|プチ (4号)|0|1&#10;Size|サイズ|Classic Medium (6-inch)|ミディアム (6号)|800|0&#10;Message Plaque|メッセージプレート|Happy Birthday|Happy Birthday|150|0"><?= e($customizationsText); ?></textarea>
             </div>
 
 
             <div style="margin-top:24px; display:flex; gap:14px;">
-                <button type="submit" class="btn btn-primary btn-lg">Save Dessert</button>
-                <a href="products.php" class="btn btn-secondary btn-lg">Cancel</a>
+                <button type="submit" class="btn btn-primary btn-lg"><?= e(adminT('Save Dessert', '商品を保存')); ?></button>
+                <a href="products.php" class="btn btn-secondary btn-lg"><?= e(adminT('Cancel', 'キャンセル')); ?></a>
             </div>
         </form>
     </div>
@@ -839,9 +877,10 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
     $addNewUrl = $selectedCategoryId > 0
         ? ('products.php?action=new&category=' . $selectedCategoryId)
         : 'products.php?action=new';
+    $selectedCatDisplay = $selectedCategory ? adminLocalizedName($selectedCategory, 'name_en', 'name_ja') : '';
     $headingTitle = $selectedCategory
-        ? ($selectedCategory['name_en'] . ' (' . $filteredTotal . ')')
-        : ('All Products (' . $filteredTotal . ')');
+        ? ($selectedCatDisplay . ' (' . $filteredTotal . ')')
+        : (adminT('All Products', '商品一覧') . ' (' . $filteredTotal . ')');
     ?>
 
     <div class="admin-card">
@@ -851,20 +890,23 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                     <?= e($headingTitle); ?>
                 </h2>
                 <p style="font-size:0.85rem; color:var(--color-secondary-text); margin:0;">
-                    Manage artisan confections by category, stock levels, JPY pricing, and AI recommendation tags.
+                    <?= e(adminT(
+                        'Manage artisan confections by category, stock levels, JPY pricing, and AI recommendation tags.',
+                        'カテゴリー・在庫数・販売価格（円）・AIおすすめタグごとに商品を管理します。'
+                    )); ?>
                 </p>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
-                <a href="categories.php" class="btn btn-secondary btn-sm">Manage Categories</a>
-                <a href="<?= e($addNewUrl); ?>" class="btn btn-primary">+ Add New Product</a>
+                <a href="categories.php" class="btn btn-secondary btn-sm"><?= e(adminT('Manage Categories', 'カテゴリー管理')); ?></a>
+                <a href="<?= e($addNewUrl); ?>" class="btn btn-primary"><?= e(adminT('+ Add New Product', '+ 新商品を追加')); ?></a>
             </div>
         </div>
 
         <!-- Category Tabs (loaded dynamically from DB) -->
-        <nav class="prod-cat-tabs" aria-label="Product Categories">
+        <nav class="prod-cat-tabs" aria-label="<?= e(adminT('Product Categories', '商品カテゴリー')); ?>">
             <a href="<?= e($buildListUrl(0, $searchQuery, 1)); ?>"
                class="prod-cat-tab <?= $selectedCategoryId === 0 ? 'active' : ''; ?>">
-                <span>All Products</span>
+                <span><?= e(adminT('All Products', 'すべて')); ?></span>
                 <span class="prod-cat-count"><?= $totalAllProducts; ?></span>
             </a>
             <?php foreach ($categoryTabs as $ct):
@@ -874,7 +916,7 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                 <a href="<?= e($buildListUrl($cId, $searchQuery, 1)); ?>"
                    class="prod-cat-tab <?= $isActiveTab ? 'active' : ''; ?>"
                    title="<?= e($ct['name_en'] . (!empty($ct['name_ja']) ? ' / ' . $ct['name_ja'] : '')); ?>">
-                    <span><?= e($ct['name_en']); ?></span>
+                    <span><?= e(adminLocalizedName($ct, 'name_en', 'name_ja')); ?></span>
                     <span class="prod-cat-count"><?= (int)$ct['product_count']; ?></span>
                 </a>
             <?php endforeach; ?>
@@ -890,21 +932,28 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                        name="q"
                        class="prod-search-input"
                        value="<?= e($searchQuery); ?>"
-                       placeholder="Search by English or Japanese name (例: 抹茶, Cake)...">
-                <button type="submit" class="btn btn-secondary btn-sm">Search</button>
+                       placeholder="<?= e(adminT('Search by English or Japanese name (例: 抹茶, Cake)...', '商品名（日本語・英語）で検索（例: 抹茶, Cake）...')); ?>">
+                <button type="submit" class="btn btn-secondary btn-sm"><?= e(adminT('Search', '検索')); ?></button>
                 <?php if ($searchQuery !== ''): ?>
-                    <a href="<?= e($buildListUrl($selectedCategoryId, '', 1)); ?>" class="btn btn-secondary btn-sm">Clear</a>
+                    <a href="<?= e($buildListUrl($selectedCategoryId, '', 1)); ?>" class="btn btn-secondary btn-sm"><?= e(adminT('Clear', 'クリア')); ?></a>
                 <?php endif; ?>
             </form>
 
             <div style="font-size:0.83rem; color:var(--color-secondary-text);">
                 <?php if ($filteredTotal > 0): ?>
-                    Showing <strong><?= $offset + 1; ?>–<?= min($offset + $perPage, $filteredTotal); ?></strong> of <strong><?= $filteredTotal; ?></strong> product(s)
+                    <?php if (isAdminJapanese()): ?>
+                        全 <strong><?= $filteredTotal; ?></strong> 件中 <strong><?= $offset + 1; ?>–<?= min($offset + $perPage, $filteredTotal); ?></strong> 件を表示
+                        <?php if ($selectedCategory): ?>（<strong><?= e($selectedCatDisplay); ?></strong>）<?php endif; ?>
+                    <?php else: ?>
+                        Showing <strong><?= $offset + 1; ?>–<?= min($offset + $perPage, $filteredTotal); ?></strong> of <strong><?= $filteredTotal; ?></strong> product(s)
+                        <?php if ($selectedCategory): ?> in <strong><?= e($selectedCatDisplay); ?></strong><?php endif; ?>
+                    <?php endif; ?>
                 <?php else: ?>
-                    Showing <strong>0</strong> products
-                <?php endif; ?>
-                <?php if ($selectedCategory): ?>
-                    in <strong><?= e($selectedCategory['name_en']); ?></strong>
+                    <?php if (isAdminJapanese()): ?>
+                        <strong>0</strong> 件の商品
+                    <?php else: ?>
+                        Showing <strong>0</strong> products
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>
@@ -913,17 +962,25 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
             <div style="text-align:center; padding:42px 20px; color:var(--color-secondary-text); background:#FFFDFC; border:1px dashed var(--color-border); border-radius:10px;">
                 <p style="font-size:0.96rem; margin-bottom:12px;">
                     <?php if ($searchQuery !== ''): ?>
-                        No products matched "<strong><?= e($searchQuery); ?></strong>"<?= $selectedCategory ? (' in ' . e($selectedCategory['name_en'])) : ''; ?>.
+                        <?php if (isAdminJapanese()): ?>
+                            「<strong><?= e($searchQuery); ?></strong>」に一致する商品はありません<?= $selectedCategory ? ('（' . e($selectedCatDisplay) . '）') : ''; ?>。
+                        <?php else: ?>
+                            No products matched "<strong><?= e($searchQuery); ?></strong>"<?= $selectedCategory ? (' in ' . e($selectedCatDisplay)) : ''; ?>.
+                        <?php endif; ?>
                     <?php elseif ($selectedCategory): ?>
-                        No products are currently assigned to <strong><?= e($selectedCategory['name_en']); ?></strong>.
+                        <?php if (isAdminJapanese()): ?>
+                            現在 <strong><?= e($selectedCatDisplay); ?></strong> に登録されている商品はありません。
+                        <?php else: ?>
+                            No products are currently assigned to <strong><?= e($selectedCatDisplay); ?></strong>.
+                        <?php endif; ?>
                     <?php else: ?>
-                        No products found in inventory.
+                        <?= e(adminT('No products found in inventory.', '登録されている商品はありません。')); ?>
                     <?php endif; ?>
                 </p>
                 <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-                    <a href="<?= e($addNewUrl); ?>" class="btn btn-primary btn-sm">+ Add New Product</a>
+                    <a href="<?= e($addNewUrl); ?>" class="btn btn-primary btn-sm"><?= e(adminT('+ Add New Product', '+ 新商品を追加')); ?></a>
                     <?php if ($selectedCategoryId > 0 || $searchQuery !== ''): ?>
-                        <a href="products.php" class="btn btn-secondary btn-sm">View All Products</a>
+                        <a href="products.php" class="btn btn-secondary btn-sm"><?= e(adminT('View All Products', 'すべての商品を見る')); ?></a>
                     <?php endif; ?>
                 </div>
             </div>
@@ -932,14 +989,14 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
             <table class="admin-table">
                 <thead>
                     <tr>
-                        <th>Dessert</th>
-                        <th>Category</th>
-                        <th>Price (JPY)</th>
-                        <th>Stock</th>
-                        <th>Status</th>
-                        <th>Popular</th>
-                        <th>AI Tags</th>
-                        <th>Actions</th>
+                        <th><?= e(adminT('Dessert', '商品名')); ?></th>
+                        <th><?= e(adminT('Category', 'カテゴリー')); ?></th>
+                        <th><?= e(adminT('Price (JPY)', '価格（円）')); ?></th>
+                        <th><?= e(adminT('Stock', '在庫')); ?></th>
+                        <th><?= e(adminT('Status', '販売状態')); ?></th>
+                        <th><?= e(adminT('Popular', '人気掲載')); ?></th>
+                        <th><?= e(adminT('AI Tags', 'AIタグ')); ?></th>
+                        <th><?= e(adminT('Actions', '操作')); ?></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -949,29 +1006,29 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                                 <div style="display:flex; align-items:center; gap:12px;">
                                     <img src="../uploads/products/<?= e($p['image']); ?>" style="width:48px; height:48px; border-radius:6px; object-fit:cover;" onerror="this.src='../assets/images/logo_banner.jpg'">
                                     <div>
-                                        <strong><?= e($p['name_en']); ?></strong>
-                                        <div style="font-size:0.8rem; color:var(--color-secondary-text);"><?= e($p['name_ja']); ?></div>
+                                        <strong><?= e(isAdminJapanese() ? $p['name_ja'] : $p['name_en']); ?></strong>
+                                        <div style="font-size:0.8rem; color:var(--color-secondary-text);"><?= e(isAdminJapanese() ? $p['name_en'] : $p['name_ja']); ?></div>
                                     </div>
                                 </div>
                             </td>
-                            <td><?= e($p['category_name']); ?></td>
+                            <td><?= e(adminLocalizedName($p, 'category_name', 'category_name_ja')); ?></td>
                             <td style="font-weight:700; color:var(--color-deep-plum);">
                                 <?php $admPricing = getProductPricing($p); ?>
                                 <?php if ($admPricing['is_on_sale']): ?>
                                     <del style="font-size:0.78rem; color:#888; font-weight:400;"><?= formatPrice($admPricing['original_price']); ?></del>
                                     <span style="color:#D6336C;"><?= formatPrice($admPricing['current_price']); ?></span>
-                                    <div><span class="badge badge-discount" style="font-size:0.65rem;">SALE -<?= $admPricing['sale_discount_percent']; ?>%</span></div>
+                                    <div><span class="badge badge-discount" style="font-size:0.65rem;"><?= e(adminT('SALE', 'セール')); ?> -<?= $admPricing['sale_discount_percent']; ?>%</span></div>
                                 <?php else: ?>
                                     <?= formatPrice($admPricing['current_price']); ?>
                                 <?php endif; ?>
                             </td>
                             <td>
                                 <span class="badge <?= $p['stock'] <= 5 ? 'badge-limited' : 'badge-available'; ?>">
-                                    <?= $p['stock']; ?> units
+                                    <?= e(adminT($p['stock'] . ' units', $p['stock'] . '個')); ?>
                                 </span>
                             </td>
-                            <td><?= renderAvailabilityBadge($p['availability']); ?></td>
-                            <td><?= $p['is_popular'] ? 'Yes' : '<span style="color:#aaa;">No</span>'; ?></td>
+                            <td><?= renderAdminAvailabilityBadge($p['availability']); ?></td>
+                            <td><?= $p['is_popular'] ? e(adminT('Yes', '掲載中')) : '<span style="color:#aaa;">' . e(adminT('No', 'なし')) . '</span>'; ?></td>
                             <td>
                                 <span style="font-size:0.75rem; color:var(--color-secondary-text); max-width:140px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="<?= e($p['tags']); ?>">
                                     <?= e($p['tags']); ?>
@@ -979,11 +1036,11 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
                             </td>
                             <td>
                                 <div style="display:flex; gap:6px;">
-                                    <a href="products.php?action=edit&id=<?= $p['id']; ?>" class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:0.75rem;">Edit</a>
+                                    <a href="products.php?action=edit&id=<?= $p['id']; ?>" class="btn btn-secondary btn-sm" style="padding:4px 8px; font-size:0.75rem;"><?= e(adminT('Edit', '編集')); ?></a>
                                     <a href="products.php?action=delete&id=<?= $p['id']; ?>&csrf_token=<?= getCsrfToken(); ?><?= $selectedCategoryId > 0 ? '&category=' . $selectedCategoryId : ''; ?>" 
                                     class="btn btn-secondary btn-sm" 
                                     style="padding:4px 8px; font-size:0.75rem; color:var(--color-danger);"
-                                    onclick="return confirm('Are you sure you want to delete this dessert?');">Delete</a>
+                                    onclick="return confirm('<?= e(adminT('Are you sure you want to delete this dessert?', 'この商品を削除してもよろしいですか？')); ?>');"><?= e(adminT('Delete', '削除')); ?></a>
                                 </div>
                             </td>
                         </tr>
@@ -995,17 +1052,21 @@ $buildListUrl = function (?int $catId = null, ?string $q = null, int $page = 1) 
         <?php if ($totalPages > 1): ?>
             <div class="prod-pagination">
                 <div style="font-size:0.82rem; color:var(--color-secondary-text);">
-                    Page <strong><?= $currentPage; ?></strong> of <strong><?= $totalPages; ?></strong>
+                    <?php if (isAdminJapanese()): ?>
+                        全 <strong><?= $totalPages; ?></strong> ページ中 <strong><?= $currentPage; ?></strong> ページ目
+                    <?php else: ?>
+                        Page <strong><?= $currentPage; ?></strong> of <strong><?= $totalPages; ?></strong>
+                    <?php endif; ?>
                 </div>
                 <div class="prod-page-links">
                     <a href="<?= e($buildListUrl($selectedCategoryId, $searchQuery, max(1, $currentPage - 1))); ?>"
-                       class="prod-page-btn <?= $currentPage <= 1 ? 'disabled' : ''; ?>">&larr; Prev</a>
+                       class="prod-page-btn <?= $currentPage <= 1 ? 'disabled' : ''; ?>">&larr; <?= e(adminT('Prev', '前へ')); ?></a>
                     <?php for ($pg = 1; $pg <= $totalPages; $pg++): ?>
                         <a href="<?= e($buildListUrl($selectedCategoryId, $searchQuery, $pg)); ?>"
                            class="prod-page-btn <?= $pg === $currentPage ? 'active' : ''; ?>"><?= $pg; ?></a>
                     <?php endfor; ?>
                     <a href="<?= e($buildListUrl($selectedCategoryId, $searchQuery, min($totalPages, $currentPage + 1))); ?>"
-                       class="prod-page-btn <?= $currentPage >= $totalPages ? 'disabled' : ''; ?>">Next &rarr;</a>
+                       class="prod-page-btn <?= $currentPage >= $totalPages ? 'disabled' : ''; ?>"><?= e(adminT('Next', '次へ')); ?> &rarr;</a>
                 </div>
             </div>
         <?php endif; ?>
