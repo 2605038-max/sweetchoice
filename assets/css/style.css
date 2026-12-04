@@ -1069,28 +1069,82 @@ body.page-home .hero-slider-section {
 
 .btn-favorite {
   position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 34px;
-  height: 34px;
-  background: rgba(255, 252, 248, 0.92);
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border);
-  display: flex;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 252, 250, 0.94);
+  border-radius: 50%;
+  border: 1.5px solid rgba(200, 123, 135, 0.32);
+  box-shadow: 0 2px 8px rgba(45, 34, 36, 0.1);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-secondary);
+  color: #9A6670;
   cursor: pointer;
-  transition: var(--transition);
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.18s ease, color 0.22s ease;
   z-index: 3;
-  font-size: 0.95rem;
+  padding: 0;
+  text-decoration: none;
 }
 
-.btn-favorite:hover,
+.btn-favorite .heart-icon {
+  width: 20px;
+  height: 20px;
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), fill 0.2s ease, stroke 0.2s ease;
+  pointer-events: none;
+}
+
+.btn-favorite:hover {
+  background: #FFE6EC;
+  border-color: #E89BAE;
+  color: #D94466;
+  box-shadow: 0 4px 12px rgba(217, 68, 102, 0.2);
+  transform: translateY(-1px);
+}
+
+.btn-favorite:hover .heart-icon {
+  transform: scale(1.16);
+}
+
+.btn-favorite:active {
+  transform: scale(0.9);
+}
+
 .btn-favorite.active {
-  background: #FFFFFF;
-  color: var(--color-danger);
-  border-color: var(--color-border);
+  background: #FFF2F5;
+  border-color: #F0B4C3;
+  color: #E24B6B;
+  box-shadow: 0 3px 10px rgba(226, 75, 107, 0.18);
+}
+
+.btn-favorite.active .heart-icon {
+  fill: #E24B6B;
+  stroke: #E24B6B;
+  animation: favHeartPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn-favorite.active:hover {
+  background: #FFDCE5;
+  border-color: #E24B6B;
+  color: #C93556;
+}
+
+.btn-favorite.active:hover .heart-icon {
+  fill: #C93556;
+  stroke: #C93556;
+  transform: scale(1.16);
+}
+
+@keyframes favHeartPop {
+  0% { transform: scale(0.85); }
+  50% { transform: scale(1.26); }
+  100% { transform: scale(1); }
 }
 
 .product-body {

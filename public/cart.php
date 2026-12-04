@@ -250,6 +250,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <tbody>
                         <?php foreach ($items as $item):
                             $isOnSale = !empty($item['is_on_sale']);
+                            $unitDisc = (int)($item['discount_amount'] ?? 0);
                             $bundleDisc = (int)($item['bundle_discount_total'] ?? 0);
                             $bundleQty = (int)($item['bundle_matched_qty'] ?? 0);
                             $lineSubtotal = (int)$item['line_subtotal'];
@@ -278,10 +279,10 @@ require_once __DIR__ . '/../includes/header.php';
                                                         <?php endif; ?>
                                                     </span>
                                                 </div>
-                                            <?php elseif ($unitDisc > 0): ?>
+                                            <?php elseif (!$isOnSale && $unitDisc > 0): ?>
                                                 <div style="margin-top:4px;">
                                                     <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.72rem; padding:2px 8px; font-weight:700;">
-                                                        ✨ <?= e(__('special_offers_badge', 'Smart Offer')); ?> (-<?= (int)$item['discount_percent']; ?>% OFF)
+                                                        ✨ <?= e(__('special_offers_badge', 'Smart Offer')); ?> (-<?= (int)($item['discount_percent'] ?? 0); ?>% OFF)
                                                     </span>
                                                 </div>
                                             <?php endif; ?>
