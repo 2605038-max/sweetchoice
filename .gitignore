@@ -1,4 +1,10 @@
+This is a configuration file used in Git (a version control system) that tells Git which files and 
+folders to ignore (not track or upload) when you save or push your project to a repository like GitHub.
+
+
+
 # Operating System Files
+
 Thumbs.db
 ehthumbs.db
 Desktop.ini
@@ -23,3 +29,4 @@ scratch/
 # Local Developer Database Configuration Override
 includes/db_config.local.php
 
+(note by Shein)

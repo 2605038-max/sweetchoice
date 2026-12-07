@@ -35,28 +35,28 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-nav {
             background: #2D2224;
             color: #FAF4F4;
-            padding: 0 24px;
+            padding: 0 20px;
             border-bottom: 1px solid rgba(231, 182, 188, 0.14);
         }
         .admin-nav-inner {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 24px;
+            gap: 14px;
             min-height: 66px;
-            max-width: 1440px;
+            max-width: 1520px;
             margin: 0 auto;
         }
         .admin-brand {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             flex-shrink: 0;
         }
         .admin-brand-link {
             color: #FFFFFF;
             font-weight: 700;
-            font-size: 1.08rem;
+            font-size: 1rem;
             letter-spacing: -0.2px;
             white-space: nowrap;
             text-decoration: none;
@@ -69,9 +69,9 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-badge {
             background: rgba(231, 182, 188, 0.22);
             color: #E7B6BC;
-            font-size: 0.7rem;
+            font-size: 0.68rem;
             letter-spacing: 0.6px;
-            padding: 3px 8px;
+            padding: 3px 7px;
             border-radius: 5px;
             font-weight: 700;
             white-space: nowrap;
@@ -80,25 +80,26 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-menu-links {
             display: flex;
             list-style: none;
-            gap: 6px;
+            gap: 2px;
             align-items: center;
             justify-content: center;
             margin: 0;
             padding: 0;
             flex: 1 1 auto;
-            min-width: 0;
+            min-width: max-content;
         }
         .admin-menu-links li {
             display: flex;
             align-items: center;
+            flex-shrink: 0;
         }
         .admin-menu-links a {
             display: inline-flex;
             align-items: center;
             color: #DABFBE;
-            font-size: 0.855rem;
+            font-size: 0.825rem;
             font-weight: 500;
-            padding: 8px 11px;
+            padding: 7px 8px;
             border-radius: 7px;
             white-space: nowrap;
             text-decoration: none;
@@ -120,14 +121,14 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-dropdown-trigger {
             display: inline-flex;
             align-items: center;
-            gap: 5px;
+            gap: 4px;
             background: none;
             border: none;
             color: #DABFBE;
             font-family: inherit;
-            font-size: 0.855rem;
+            font-size: 0.825rem;
             font-weight: 500;
-            padding: 8px 11px;
+            padding: 7px 8px;
             border-radius: 7px;
             white-space: nowrap;
             cursor: pointer;
@@ -189,15 +190,15 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-nav-actions {
             display: flex;
             align-items: center;
-            gap: 12px;
-            font-size: 0.84rem;
+            gap: 8px;
+            font-size: 0.81rem;
             flex-shrink: 0;
             white-space: nowrap;
         }
         .admin-storefront-link {
             color: #E7B6BC;
             font-weight: 500;
-            padding: 6px 8px;
+            padding: 6px 6px;
             border-radius: 6px;
             text-decoration: none;
             transition: background-color 0.16s ease, color 0.16s ease;
@@ -213,7 +214,7 @@ $adminScript = basename($_SERVER['PHP_SELF']);
         .admin-logout-link {
             color: #FFFFFF;
             font-weight: 600;
-            padding: 6px 10px;
+            padding: 6px 8px;
             border-radius: 6px;
             text-decoration: none;
             transition: background-color 0.16s ease;
@@ -232,9 +233,9 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             gap: 2px;
         }
         .admin-lang-option {
-            padding: 4px 8px;
+            padding: 4px 7px;
             border-radius: 5px;
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-weight: 600;
             color: #EAD6D6;
             text-decoration: none;
@@ -326,27 +327,34 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             letter-spacing: 1px;
             font-weight: 600;
         }
-        @media (max-width: 1320px) {
+        @media (max-width: 1420px) {
             .admin-nav {
-                padding: 0 16px;
+                padding: 0 14px;
             }
             .admin-nav-inner {
-                gap: 14px;
+                gap: 10px;
+            }
+            .admin-brand-link {
+                font-size: 0.94rem;
             }
             .admin-menu-links {
-                gap: 3px;
+                gap: 1px;
             }
             .admin-menu-links a,
             .admin-dropdown-trigger {
-                font-size: 0.82rem;
-                padding: 7px 8px;
+                font-size: 0.78rem;
+                padding: 6px 6px;
             }
             .admin-nav-actions {
-                gap: 8px;
-                font-size: 0.81rem;
+                gap: 6px;
+                font-size: 0.77rem;
+            }
+            .admin-lang-option {
+                padding: 3px 6px;
+                font-size: 0.72rem;
             }
         }
-        @media (max-width: 1120px) {
+        @media (max-width: 1260px) {
             .admin-nav-inner {
                 flex-wrap: wrap;
                 padding: 12px 0;
@@ -360,6 +368,7 @@ $adminScript = basename($_SERVER['PHP_SELF']);
                 display: none;
                 order: 3;
                 flex: 1 0 100%;
+                min-width: 0;
                 flex-wrap: wrap;
                 justify-content: flex-start;
                 gap: 6px;
