@@ -854,6 +854,7 @@ body.page-home .hero-slider-section {
   line-height: 1.15;
   font-weight: 600;
   letter-spacing: -0.5px;
+  white-space: nowrap;
 }
 
 .slide-subtitle {
