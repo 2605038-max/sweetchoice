@@ -211,18 +211,6 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             color: #776063;
             user-select: none;
         }
-        .admin-logout-link {
-            color: #FFFFFF;
-            font-weight: 600;
-            padding: 6px 8px;
-            border-radius: 6px;
-            text-decoration: none;
-            transition: background-color 0.16s ease;
-        }
-        .admin-logout-link:hover {
-            background: rgba(231, 182, 188, 0.18);
-            color: #FFFFFF;
-        }
         .admin-lang-switch {
             display: inline-flex;
             align-items: center;
@@ -467,8 +455,6 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             </div>
             <span class="admin-nav-divider" aria-hidden="true">|</span>
             <a href="../public/index.php" target="_blank" class="admin-storefront-link"><?= e(adminT('View Storefront', '店舗サイトを見る')); ?> &rarr;</a>
-            <span class="admin-nav-divider" aria-hidden="true">|</span>
-            <a href="logout.php" class="admin-logout-link"><?= e(adminT('Log Out', 'ログアウト')); ?></a>
         </div>
     </div>
 </header>

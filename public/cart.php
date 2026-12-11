@@ -133,25 +133,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $bundleEval = revalidateCartPairingDiscounts($pdo, $cartId);
 
+        $bundleSuccess = false;
+        $flashType = 'warning';
         if ($addedMain && $addedPaired) {
-            if ($bundleEval['total_bundle_discount'] > 0) {
-                setFlash('success', isJapanese()
+            $bundleSuccess = true;
+            $flashType = 'success';
+            $bundleMessage = ($bundleEval['total_bundle_discount'] > 0)
+                ? (isJapanese()
                     ? 'ケーキとドリンクのペアリングセットをカートに追加しました！セット割引が自動適用されました。'
-                    : 'Added both paired items to your cart! Bundle discount applied automatically.');
-            } else {
-                setFlash('success', isJapanese()
-                    ? '2商品をカートに追加しました。'
-                    : 'Added both items to your cart.');
-            }
+                    : 'Added both paired items to your cart! Bundle discount applied automatically.')
+                : (isJapanese()
+                    ? '2商品をカートに追加しました！'
+                    : 'Added both items to your cart!');
         } elseif ($addedMain || $addedPaired) {
-            setFlash('warning', isJapanese()
+            $bundleSuccess = true;
+            $flashType = 'warning';
+            $bundleMessage = isJapanese()
                 ? '一部の商品が在庫切れのため、在庫のある商品のみカートに追加しました。'
-                : 'One item in the pairing was out of stock; only the available item was added.');
+                : 'One item in the pairing was out of stock; only the available item was added.';
         } else {
-            setFlash('warning', isJapanese()
+            $bundleMessage = isJapanese()
                 ? '選択された商品は現在在庫切れのため追加できません。'
-                : 'These items are currently unavailable.');
+                : 'These items are currently unavailable.';
         }
+
+        if ($isAjax) {
+            header('Content-Type: application/json; charset=utf-8');
+            if (!$bundleSuccess) {
+                http_response_code(400);
+            }
+            echo json_encode([
+                'success' => $bundleSuccess,
+                'cart_count' => getCartItemCount($pdo),
+                'message' => $bundleMessage
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+
+        setFlash($flashType, $bundleMessage);
         header("Location: cart.php");
         exit;
     }
@@ -186,7 +205,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $totals = calculateCartTotals($pdo, $cartId);
 $items = $totals['items'];
 $productSubtotal = $totals['eligible_product_subtotal'];
-$individualSaleSavings = $totals['individual_sale_savings'];
 $pairingDiscountTotal = $totals['pairing_discount_total'];
 $appliedBundles = $totals['applied_bundles'];
 $customizationTotal = $totals['customization_total'];
@@ -249,8 +267,6 @@ require_once __DIR__ . '/../includes/header.php';
                     </thead>
                     <tbody>
                         <?php foreach ($items as $item):
-                            $isOnSale = !empty($item['is_on_sale']);
-                            $unitDisc = (int)($item['discount_amount'] ?? 0);
                             $bundleDisc = (int)($item['bundle_discount_total'] ?? 0);
                             $bundleQty = (int)($item['bundle_matched_qty'] ?? 0);
                             $lineSubtotal = (int)$item['line_subtotal'];
@@ -263,13 +279,6 @@ require_once __DIR__ . '/../includes/header.php';
                                             <div class="cart-item-title">
                                                 <a href="product.php?id=<?= $item['product_id']; ?>"><?= e(getLocalized($item, 'name')); ?></a>
                                             </div>
-                                            <?php if ($isOnSale): ?>
-                                                <div style="margin-top:4px;">
-                                                    <span class="badge badge-discount" style="font-size:0.7rem; padding:2px 7px;">
-                                                        <?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?> -<?= (int)$item['sale_discount_percent']; ?>%
-                                                    </span>
-                                                </div>
-                                            <?php endif; ?>
                                             <?php if ($bundleDisc > 0): ?>
                                                 <div style="margin-top:4px;">
                                                     <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.72rem; padding:2px 8px; font-weight:700;">
@@ -277,12 +286,6 @@ require_once __DIR__ . '/../includes/header.php';
                                                         <?php if (!empty($item['bundle_partner_name_en'])): ?>
                                                             (<?= isJapanese() ? e($item['bundle_partner_name_ja']) . 'とセット' : 'with ' . e($item['bundle_partner_name_en']); ?>)
                                                         <?php endif; ?>
-                                                    </span>
-                                                </div>
-                                            <?php elseif (!$isOnSale && $unitDisc > 0): ?>
-                                                <div style="margin-top:4px;">
-                                                    <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.72rem; padding:2px 8px; font-weight:700;">
-                                                        ✨ <?= e(__('special_offers_badge', 'Smart Offer')); ?> (-<?= (int)($item['discount_percent'] ?? 0); ?>% OFF)
                                                     </span>
                                                 </div>
                                             <?php endif; ?>
@@ -295,16 +298,7 @@ require_once __DIR__ . '/../includes/header.php';
                                     </div>
                                 </td>
                                 <td>
-                                    <?php if ($isOnSale): ?>
-                                        <div style="font-size:0.8rem; text-decoration:line-through; color:var(--color-secondary-text);">
-                                            <?= formatPrice($item['original_unit_price']); ?>
-                                        </div>
-                                        <div style="font-weight:700; color:#D6336C; font-size:1.05rem;">
-                                            <?= formatPrice($item['selling_unit_price']); ?>
-                                        </div>
-                                    <?php else: ?>
-                                        <div><?= formatPrice($item['selling_unit_price']); ?></div>
-                                    <?php endif; ?>
+                                    <div><?= formatPrice($item['selling_unit_price']); ?></div>
                                     <?php if ($bundleDisc > 0): ?>
                                         <div style="font-size:0.75rem; color:#2E7D32; font-weight:600;">
                                             <?= isJapanese() ? 'セット割' : 'Bundle'; ?> -<?= formatPrice($bundleDisc); ?>
@@ -360,13 +354,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <span><?= e(__('product_subtotal', 'Product Subtotal')); ?>:</span>
                     <span><?= formatPrice($productSubtotal); ?></span>
                 </div>
-
-                <?php if ($individualSaleSavings > 0): ?>
-                    <div class="summary-row" style="color:var(--color-btn-primary); font-size:0.84rem; font-weight:600;">
-                        <span><?= isJapanese() ? '特別セール適用済みお得額' : 'Special Offer Savings Included'; ?>:</span>
-                        <span>-<?= formatPrice($individualSaleSavings); ?></span>
-                    </div>
-                <?php endif; ?>
 
                 <?php if ($pairingDiscountTotal > 0): ?>
                     <div class="summary-row" style="color:#2E7D32; font-weight:600;">

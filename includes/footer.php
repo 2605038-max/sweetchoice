@@ -3,10 +3,21 @@
  * Sweet Choice - Common Page Footer
  */
 
-$shopHours = getShopSetting($pdo, 'business_hours_display', 'Mon - Sun: 10:00 AM - 8:00 PM');
+$shopHoursSetting = trim((string)getShopSetting($pdo, 'business_hours_display', ''));
 $shopPhone = getShopSetting($pdo, 'shop_phone', '+81 3-5555-0199');
 $shopEmail = getShopSetting($pdo, 'shop_email', 'contact@sweetchoice.jp');
-$shopAddress = getShopSetting($pdo, 'shop_address', 'Ginza 4-2-11, Chuo-ku, Tokyo 104-0061, Japan');
+$shopAddressSetting = trim((string)getShopSetting($pdo, 'shop_address', ''));
+
+$defaultAddresses = ['', 'Ginza 4-2-11, Chuo-ku, Tokyo 104-0061, Japan'];
+$defaultHours = ['', 'Mon - Sun: 10:00 AM - 8:00 PM', 'Mon–Sun: 10:00 AM – 8:00 PM', '10:00 AM - 8:00 PM'];
+
+$shopAddress = (isJapanese() || in_array($shopAddressSetting, $defaultAddresses, true))
+    ? __('footer_store_address', isJapanese() ? '〒104-0061 東京都中央区銀座4丁目2-11' : 'Ginza 4-2-11, Chuo-ku, Tokyo 104-0061, Japan')
+    : $shopAddressSetting;
+
+$shopHours = (isJapanese() || in_array($shopHoursSetting, $defaultHours, true))
+    ? __('footer_business_hours_value', isJapanese() ? '月曜日～日曜日：10:00～20:00' : 'Mon–Sun: 10:00 AM – 8:00 PM')
+    : $shopHoursSetting;
 ?>
 </main>
 
@@ -65,11 +76,11 @@ $shopAddress = getShopSetting($pdo, 'shop_address', 'Ginza 4-2-11, Chuo-ku, Toky
             <div class="footer-col">
                 <h4><?= e(__('footer_hours', 'Boutique Hours')); ?></h4>
                 <p class="footer-text">
-                    <strong><?= isJapanese() ? '営業時間：' : 'Store Hours:'; ?></strong><br>
+                    <strong><?= e(__('footer_business_hours_label', isJapanese() ? '営業時間：' : 'Business Hours:')); ?></strong><br>
                     <?= e($shopHours); ?>
                 </p>
                 <p class="footer-text footer-subnote">
-                    <?= isJapanese() ? '銀座本店受取・距離別指定配達対応' : 'Boutique pickup & distance-based local delivery available daily.'; ?>
+                    <?= e(__('footer_fulfillment_note', isJapanese() ? '銀座本店でのお受け取り・指定地域への配達に対応' : 'Pickup at Ginza Main Store / Designated Delivery Available')); ?>
                 </p>
                 <div class="footer-badge-jpy">
                     <?= isJapanese() ? '日本円（¥ / JPY）税込表示' : 'Exclusively Japanese Yen (¥ / JPY)'; ?>
@@ -78,14 +89,14 @@ $shopAddress = getShopSetting($pdo, 'shop_address', 'Ginza 4-2-11, Chuo-ku, Toky
 
             <!-- Contact & Location -->
             <div class="footer-col">
-                <h4><?= e(__('footer_contact', 'Boutique Atelier')); ?></h4>
+                <h4><?= e(__('footer_contact', 'Store Information')); ?></h4>
                 <p class="footer-text"><?= e($shopAddress); ?></p>
-                <p class="footer-text">Tel: <?= e($shopPhone); ?></p>
-                <p class="footer-text">Email: <?= e($shopEmail); ?></p>
+                <p class="footer-text"><?= e(__('footer_tel_label', isJapanese() ? '電話番号：' : 'Tel: ')); ?><?= e($shopPhone); ?></p>
+                <p class="footer-text"><?= e(__('footer_email_label', isJapanese() ? 'メール：' : 'Email: ')); ?><?= e($shopEmail); ?></p>
                 <div class="footer-legal-links">
-                    <a href="#privacy"><?= isJapanese() ? 'プライバシーポリシー' : 'Privacy Policy'; ?></a>
+                    <a href="#privacy"><?= e(__('footer_privacy_policy', isJapanese() ? 'プライバシーポリシー' : 'Privacy Policy')); ?></a>
                     <span>•</span>
-                    <a href="#terms"><?= isJapanese() ? '利用規約' : 'Terms & Conditions'; ?></a>
+                    <a href="#terms"><?= e(__('footer_terms_of_service', isJapanese() ? '利用規約' : 'Terms of Service')); ?></a>
                 </div>
             </div>
         </div>

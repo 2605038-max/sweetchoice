@@ -367,7 +367,7 @@ function getOnlinePaymentProviders(): array {
  */
 function formatFulfillmentLabel(string $fulfillment): string {
     return match ($fulfillment) {
-        'dine_in'  => __('dine_in_option', 'Dine-in (店内)'),
+        'dine_in'  => __('dine_in_option', 'Dine-in'),
         'pickup'   => __('pickup_option', 'Store Pickup'),
         'delivery' => __('delivery_option', 'Local Delivery'),
         default    => ucfirst(str_replace('_', ' ', $fulfillment)),

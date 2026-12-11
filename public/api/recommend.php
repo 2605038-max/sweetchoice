@@ -36,16 +36,12 @@ try {
         }
         $seenIds[$itemId] = true;
         $matchType = $item['match_type'] ?? 'exact';
-        $pricing = getProductPricing($item);
         $output[] = [
             'id' => $itemId,
             'name' => getLocalized($item, 'name'),
             'category_name' => getLocalized($item, 'category_name'),
             'description' => getLocalized($item, 'description'),
-            'price' => $pricing['current_price'],
-            'original_price' => $pricing['original_price'],
-            'is_on_sale' => $pricing['is_on_sale'],
-            'sale_discount_percent' => $pricing['sale_discount_percent'],
+            'price' => (int)$item['price'],
             'image' => $item['image'],
             'availability' => $item['availability'],
             'stock' => (int)$item['stock'],

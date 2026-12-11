@@ -1,42 +1,22 @@
 <?php
 /**
- * Sweet Choice - Unified Product Pricing (Special Offers) & Cake-Drink Pairing Bundle Engine
+ * Sweet Choice - Unified Product Pricing & Cake-Drink Pairing Bundle Engine
  *
- * Keeps two discount types strictly separate with a single database source of truth:
- *   A. Individual Product Sale (Special Offer):
- *      Stored on `products` (`sale_price`, `is_special_offer`, `sale_starts_at`, `sale_ends_at`).
- *      Displayed and charged identically across Special Offers, Categories, Product Detail,
- *      Search, Favorites, Recommendations, Cart, and Checkout.
- *      Automatically reverts to `products.price` when deactivated or expired.
- *
- *   B. Pairing Bundle Discount:
+ *   Pairing Bundle Discount:
  *      Stored in `product_pairings` between cakes/desserts and drinks.
  *      Applies ONLY when BOTH paired products are present in the active cart.
  *      Removing either product automatically removes the bundle discount.
- *      Anti-double-discount rule: never stacks a second discount onto an item already on an
- *      active Individual Product Sale, and each cart unit can join at most one bundle.
+ *      Each cart unit can join at most one bundle.
  */
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/functions.php';
 
 /**
- * SQL predicate for an active Individual Product Sale (Special Offer)
- */
-function getActiveSpecialOfferSql(string $alias = 'p'): string {
-    return "({$alias}.is_special_offer = 1"
-         . " AND {$alias}.sale_price IS NOT NULL"
-         . " AND {$alias}.sale_price > 0"
-         . " AND {$alias}.sale_price < {$alias}.price"
-         . " AND ({$alias}.sale_starts_at IS NULL OR {$alias}.sale_starts_at <= NOW())"
-         . " AND ({$alias}.sale_ends_at IS NULL OR {$alias}.sale_ends_at >= NOW()))";
-}
-
-/**
  * SQL expression for effective selling price (for catalog sorting)
  */
 function getEffectivePriceSql(string $alias = 'p'): string {
-    return "CASE WHEN " . getActiveSpecialOfferSql($alias) . " THEN {$alias}.sale_price ELSE {$alias}.price END";
+    return "{$alias}.price";
 }
 
 /**
@@ -53,59 +33,14 @@ function getEffectivePriceSql(string $alias = 'p'): string {
  */
 function getProductPricing(array $product): array {
     $originalPrice = max(0, (int)($product['price'] ?? 0));
-    $salePriceRaw = $product['sale_price'] ?? null;
-    $salePrice = ($salePriceRaw !== null && $salePriceRaw !== '') ? (int)$salePriceRaw : null;
-    $isFlagged = !empty($product['is_special_offer']);
-
-    $nowTs = time();
-    $startsAt = !empty($product['sale_starts_at']) ? strtotime((string)$product['sale_starts_at']) : false;
-    $endsAt = !empty($product['sale_ends_at']) ? strtotime((string)$product['sale_ends_at']) : false;
-
-    $withinWindow = ($startsAt === false || $startsAt <= $nowTs)
-                 && ($endsAt === false || $endsAt >= $nowTs);
-
-    $isOnSale = ($isFlagged && $salePrice !== null && $salePrice > 0 && $salePrice < $originalPrice && $withinWindow);
-    $currentPrice = $isOnSale ? $salePrice : $originalPrice;
-    $discountAmount = $isOnSale ? ($originalPrice - $salePrice) : 0;
-    $discountPercent = ($isOnSale && $originalPrice > 0)
-        ? (int)round(($discountAmount / $originalPrice) * 100)
-        : 0;
 
     return [
         'original_price' => $originalPrice,
-        'current_price' => $currentPrice,
-        'is_on_sale' => $isOnSale,
-        'sale_discount_amount' => $discountAmount,
-        'sale_discount_percent' => $discountPercent,
+        'current_price' => $originalPrice,
+        'is_on_sale' => false,
+        'sale_discount_amount' => 0,
+        'sale_discount_percent' => 0,
     ];
-}
-
-/**
- * Fetch active Special Offer products from the single shared `products` pricing source.
- */
-function getActiveSpecialOffers(PDO $pdo, int $limit = 8): array {
-    $offerWhere = getActiveSpecialOfferSql('p');
-    $sql = "
-        SELECT p.*, c.name_en AS category_name_en, c.name_ja AS category_name_ja, c.slug AS category_slug
-        FROM products p
-        JOIN categories c ON p.category_id = c.id
-        WHERE {$offerWhere}
-          AND p.availability != 'sold_out'
-          AND p.stock > 0
-        ORDER BY (p.price - p.sale_price) DESC, p.is_popular DESC, p.id ASC
-        LIMIT ?
-    ";
-    $stmt = $pdo->prepare($sql);
-    $stmt->bindValue(1, $limit, PDO::PARAM_INT);
-    $stmt->execute();
-    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    foreach ($rows as &$row) {
-        $row['pricing'] = getProductPricing($row);
-    }
-    unset($row);
-
-    return $rows;
 }
 
 /**

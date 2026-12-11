@@ -506,7 +506,7 @@ require_once __DIR__ . '/../includes/header.php';
           data-service-fee="0"
           data-game-discount="<?= $gameDiscountAmount; ?>"
           data-lang="<?= e(getCurrentLang()); ?>"
-          data-label-dine-in="<?= e(__('dine_in_option', 'Dine-in (店内)')); ?>"
+          data-label-dine-in="<?= e(__('dine_in_option', 'Dine-in')); ?>"
           data-label-pickup="<?= e(__('pickup_option', 'Store Pickup')); ?>"
           data-label-delivery="<?= e(__('delivery_option', 'Local Delivery')); ?>"
           data-label-not-selected="<?= e(__('not_selected', 'Not selected')); ?>">
@@ -526,23 +526,21 @@ require_once __DIR__ . '/../includes/header.php';
                     <div class="fulfillment-tabs fulfillment-tabs-3" role="radiogroup" aria-label="<?= e(__('fulfillment_choice', 'Fulfillment Option')); ?>">
                         <label class="tab-btn fulfillment-option-card <?= $selectedFulfillment === 'dine_in' ? 'active' : ''; ?>" id="tab-dine-in" data-fulfillment="dine_in">
                             <input type="radio" name="fulfillment_type" value="dine_in" class="fulfillment-radio" <?= $selectedFulfillment === 'dine_in' ? 'checked' : ''; ?>>
-                            <div class="tab-btn-title"><?= e(__('dine_in_option', 'Dine-in (店内)')); ?></div>
-                            <div class="tab-btn-desc"><?= e(__('dine_in_desc', 'Enjoy freshly crafted desserts in our Ginza salon with zero service or delivery fees.')); ?></div>
-                            <div class="tab-btn-fee-badge tab-fee-free"><?= isJapanese() ? 'サービス料 ¥0' : 'No Service Fee'; ?></div>
+                            <div class="tab-btn-title"><?= e(__('dine_in_option', 'Dine-in')); ?></div>
+                            <div class="tab-btn-desc"><?= e(__('dine_in_desc', 'Enjoy your order inside our salon.')); ?></div>
                         </label>
 
                         <label class="tab-btn fulfillment-option-card <?= $selectedFulfillment === 'pickup' ? 'active' : ''; ?>" id="tab-pickup" data-fulfillment="pickup">
                             <input type="radio" name="fulfillment_type" value="pickup" class="fulfillment-radio" <?= $selectedFulfillment === 'pickup' ? 'checked' : ''; ?>>
                             <div class="tab-btn-title"><?= e(__('pickup_option', 'Store Pickup')); ?></div>
-                            <div class="tab-btn-desc"><?= e(__('pickup_desc', 'Pick up your freshly packaged order at our Ginza boutique with zero service or delivery fees.')); ?></div>
-                            <div class="tab-btn-fee-badge tab-fee-free"><?= isJapanese() ? 'サービス料 ¥0' : 'No Service Fee'; ?></div>
+                            <div class="tab-btn-desc"><?= e(__('pickup_desc', 'Pick up your order at our store.')); ?></div>
                         </label>
 
                         <label class="tab-btn fulfillment-option-card <?= $selectedFulfillment === 'delivery' ? 'active' : ''; ?>" id="tab-delivery" data-fulfillment="delivery">
                             <input type="radio" name="fulfillment_type" value="delivery" class="fulfillment-radio" <?= $selectedFulfillment === 'delivery' ? 'checked' : ''; ?>>
                             <div class="tab-btn-title"><?= e(__('delivery_option', 'Local Delivery')); ?></div>
-                            <div class="tab-btn-desc"><?= e(__('delivery_desc', 'Hand-delivered to your door in temperature-controlled confectionery bags.')); ?></div>
-                            <div class="tab-btn-fee-badge tab-fee-delivery">+<?= formatPrice($configuredServiceFee); ?> <?= isJapanese() ? 'サービス料 & 配送料' : 'Service & Delivery Fee'; ?></div>
+                            <div class="tab-btn-desc"><?= e(__('delivery_desc', 'Delivered to your specified address.')); ?></div>
+                            <div class="tab-btn-fee-badge tab-fee-delivery"><?= isJapanese() ? 'サービス料 ¥150 ＋ 配送料' : 'Service Fee ¥150 + Delivery Fee'; ?></div>
                         </label>
                     </div>
 
@@ -713,7 +711,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                         <!-- Clear helper note when Cash is not available (Store Pickup / Local Delivery) -->
                         <div id="cash-unavailable-note" class="checkout-subtle-note" style="display:<?= in_array($selectedFulfillment, ['pickup', 'delivery'], true) ? 'block' : 'none'; ?>;">
-                            <?= e(__('cash_dine_in_only_note', 'Cash payment is only available for Dine-in (店内) orders.')); ?>
+                            <?= e(__('cash_dine_in_only_note', 'Cash payment is only available for Dine-in orders.')); ?>
                         </div>
                     </div>
 
@@ -852,7 +850,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <!-- Mini items breakdown -->
                     <div style="margin-bottom:18px; max-height:220px; overflow-y:auto; padding-right:6px; border-top:1px solid var(--color-border-light); padding-top:12px;">
                         <?php foreach ($cartItems as $cItem):
-                            $isOnSale = !empty($cItem['is_on_sale']);
                             $bundleDisc = (int)($cItem['bundle_discount_total'] ?? 0);
                             $origLineGross = ((int)$cItem['original_unit_price'] + (int)$cItem['customization_price']) * (int)$cItem['quantity'];
                             $lineSub = (int)$cItem['line_subtotal'];
@@ -860,11 +857,6 @@ require_once __DIR__ . '/../includes/header.php';
                             <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.88rem;">
                                 <div>
                                     <strong><?= e(getLocalized($cItem, 'name')); ?></strong> &times; <?= $cItem['quantity']; ?>
-                                    <?php if ($isOnSale): ?>
-                                        <span class="badge badge-discount" style="font-size:0.68rem; padding:1px 6px;">
-                                            -<?= (int)$cItem['sale_discount_percent']; ?>%
-                                        </span>
-                                    <?php endif; ?>
                                     <?php if ($bundleDisc > 0): ?>
                                         <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.7rem; padding:1px 6px;">
                                             <?= isJapanese() ? 'セット割' : 'Bundle'; ?> -<?= formatPrice($bundleDisc); ?>
@@ -888,13 +880,6 @@ require_once __DIR__ . '/../includes/header.php';
                         <span><?= e(__('product_subtotal', 'Product Subtotal')); ?>:</span>
                         <span><?= formatPrice($productSubtotal); ?></span>
                     </div>
-
-                    <?php if (!empty($totals['individual_sale_savings']) && (int)$totals['individual_sale_savings'] > 0): ?>
-                        <div class="summary-row" style="color:var(--color-btn-primary); font-size:0.84rem; font-weight:600;">
-                            <span><?= isJapanese() ? '特別セール適用済みお得額' : 'Special Offer Savings Included'; ?>:</span>
-                            <span>-<?= formatPrice($totals['individual_sale_savings']); ?></span>
-                        </div>
-                    <?php endif; ?>
 
                     <?php if ($pairingDiscountTotal > 0): ?>
                         <div class="summary-row" style="color:#2E7D32; font-weight:600;">

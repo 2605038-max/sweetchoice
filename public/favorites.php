@@ -87,14 +87,10 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="product-grid">
             <?php foreach ($favoriteProducts as $prod): 
                 $isSoldOut = ($prod['availability'] === 'sold_out' || (int)$prod['stock'] <= 0);
-                $prodPricing = getProductPricing($prod);
             ?>
                 <div class="product-card">
                     <div class="product-img-wrapper">
                         <div class="product-badges">
-                            <?php if ($prodPricing['is_on_sale']): ?>
-                                <span class="badge badge-discount">-<?= $prodPricing['sale_discount_percent']; ?>% OFF</span>
-                            <?php endif; ?>
                             <?= renderAvailabilityBadge($prod['availability']); ?>
                         </div>
                         <a href="favorites.php?toggle=<?= $prod['id']; ?>" class="btn-favorite active" title="Remove from favorites" aria-label="Remove from favorites">
@@ -114,14 +110,16 @@ require_once __DIR__ . '/../includes/header.php';
                             <p class="product-desc"><?= e(getLocalized($prod, 'description')); ?></p>
                         </div>
 
+                        <?php if (!$isSoldOut && (int)$prod['stock'] <= 5): ?>
+                            <div class="product-stock-indicator is-low-stock">
+                                <span class="stock-dot"></span>
+                                <span class="stock-text"><?= e(__('almost_out_of_stock', isJapanese() ? '残りわずか' : 'Almost out of stock')); ?></span>
+                            </div>
+                        <?php endif; ?>
+
                         <div class="product-footer">
                             <div class="price-container">
-                                <?php if ($prodPricing['is_on_sale']): ?>
-                                    <span class="price-original"><?= formatPrice($prodPricing['original_price']); ?></span>
-                                    <span class="product-price price-discounted"><?= formatPrice($prodPricing['current_price']); ?></span>
-                                <?php else: ?>
-                                    <span class="product-price"><?= formatPrice($prodPricing['current_price']); ?></span>
-                                <?php endif; ?>
+                                <span class="product-price"><?= formatPrice((int)$prod['price']); ?></span>
                             </div>
                             <div class="product-card-actions">
                                 <a href="product.php?id=<?= $prod['id']; ?>" class="product-card-btn product-card-btn-details"><?= e(__('view_details', 'Details')); ?></a>

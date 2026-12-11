@@ -19,7 +19,6 @@ if (!is_numeric($catParam) && !empty($catParam)) {
 }
 $search = trim($_GET['search'] ?? '');
 $sort = trim($_GET['sort'] ?? 'featured');
-$onlyOffers = !empty($_GET['offers']);
 
 // Fetch all active categories for navigation tabs
 $categories = $pdo->query("SELECT * FROM categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC")->fetchAll();
@@ -36,10 +35,6 @@ if ($categoryId > 0) {
     $params[] = $categoryId;
 }
 
-if ($onlyOffers) {
-    $sql .= " AND " . getActiveSpecialOfferSql('p');
-}
-
 if (!empty($search)) {
     $sql .= " AND (p.name_en LIKE ? OR p.name_ja LIKE ? OR p.description_en LIKE ? OR p.description_ja LIKE ? OR p.tags LIKE ?)";
     $term = "%{$search}%";
@@ -50,14 +45,13 @@ if (!empty($search)) {
     $params[] = $term;
 }
 
-// Sorting logic (uses effective selling price so Special Offers sort accurately)
-$effPriceExpr = getEffectivePriceSql('p');
+// Sorting logic
 switch ($sort) {
     case 'price_low':
-        $sql .= " ORDER BY {$effPriceExpr} ASC";
+        $sql .= " ORDER BY p.price ASC";
         break;
     case 'price_high':
-        $sql .= " ORDER BY {$effPriceExpr} DESC";
+        $sql .= " ORDER BY p.price DESC";
         break;
     case 'name':
         $sql .= isJapanese() ? " ORDER BY p.name_ja ASC" : " ORDER BY p.name_en ASC";
@@ -100,17 +94,13 @@ $categoryPairings = getCategoryPairings($pdo, $isDrinkCategory, 4);
         <form method="GET" action="category.php" style="display:flex; flex-wrap:wrap; gap:16px; align-items:center; justify-content:space-between;">
             <!-- Category Tabs / Buttons -->
             <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                <a href="category.php?<?= http_build_query(array_diff_key(array_merge($_GET, ['category' => 0]), ['offers' => 1])); ?>" 
-                class="btn btn-sm <?= ($categoryId === 0 && !$onlyOffers) ? 'btn-primary' : 'btn-cream'; ?>">
+                <a href="category.php?<?= http_build_query(array_merge($_GET, ['category' => 0])); ?>" 
+                class="btn btn-sm <?= $categoryId === 0 ? 'btn-primary' : 'btn-cream'; ?>">
                 <?= e(__('all_categories', 'All Categories')); ?>
                 </a>
-                <a href="category.php?<?= http_build_query(array_merge($_GET, ['category' => 0, 'offers' => 1])); ?>" 
-                class="btn btn-sm <?= $onlyOffers ? 'btn-primary' : 'btn-cream'; ?>">
-                <?= e(__('filter_special_offers', 'Special Offers')); ?>
-                </a>
                 <?php foreach ($categories as $cat): ?>
-                    <a href="category.php?<?= http_build_query(array_diff_key(array_merge($_GET, ['category' => $cat['id']]), ['offers' => 1])); ?>" 
-                    class="btn btn-sm <?= ($categoryId === (int)$cat['id'] && !$onlyOffers) ? 'btn-primary' : 'btn-cream'; ?>">
+                    <a href="category.php?<?= http_build_query(array_merge($_GET, ['category' => $cat['id']])); ?>" 
+                    class="btn btn-sm <?= $categoryId === (int)$cat['id'] ? 'btn-primary' : 'btn-cream'; ?>">
                     <?= e(getLocalized($cat, 'name')); ?>
                     </a>
                 <?php endforeach; ?>
@@ -126,9 +116,6 @@ $categoryPairings = getCategoryPairings($pdo, $isDrinkCategory, 4);
                     <?php if ($categoryId > 0): ?>
                         <input type="hidden" name="category" value="<?= $categoryId; ?>">
                     <?php endif; ?>
-                    <?php if ($onlyOffers): ?>
-                        <input type="hidden" name="offers" value="1">
-                    <?php endif; ?>
                 </div>
 
                 <!-- Sort select -->
@@ -140,7 +127,7 @@ $categoryPairings = getCategoryPairings($pdo, $isDrinkCategory, 4);
                 </select>
 
                 <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-                <?php if (!empty($search) || $categoryId > 0 || $onlyOffers || $sort !== 'featured'): ?>
+                <?php if (!empty($search) || $categoryId > 0 || $sort !== 'featured'): ?>
                     <a href="category.php" class="btn btn-secondary btn-sm">Reset</a>
                 <?php endif; ?>
             </div>
@@ -160,15 +147,10 @@ $categoryPairings = getCategoryPairings($pdo, $isDrinkCategory, 4);
             <?php foreach ($products as $prod): 
                 $isFav = isProductFavorited($pdo, (int)$prod['id']);
                 $isSoldOut = ($prod['availability'] === 'sold_out' || (int)$prod['stock'] <= 0);
-                $prodPricing = getProductPricing($prod);
             ?>
                 <div class="product-card">
                     <div class="product-img-wrapper">
                         <div class="product-badges">
-                            <?php if ($prodPricing['is_on_sale']): ?>
-                                <span class="badge badge-discount">-<?= $prodPricing['sale_discount_percent']; ?>% OFF</span>
-                                <span class="badge badge-promo"><?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?></span>
-                            <?php endif; ?>
                             <?= renderAvailabilityBadge($prod['availability']); ?>
                             <?php if ($prod['is_popular']): ?>
                                 <span class="badge" style="background:#FFF0F2; color:var(--color-deep-plum);">POPULAR</span>
@@ -196,14 +178,16 @@ $categoryPairings = getCategoryPairings($pdo, $isDrinkCategory, 4);
                             </div>
                         </div>
 
+                        <?php if (!$isSoldOut && (int)$prod['stock'] <= 5): ?>
+                            <div class="product-stock-indicator is-low-stock">
+                                <span class="stock-dot"></span>
+                                <span class="stock-text"><?= e(__('almost_out_of_stock', isJapanese() ? '残りわずか' : 'Almost out of stock')); ?></span>
+                            </div>
+                        <?php endif; ?>
+
                         <div class="product-footer">
                             <div class="price-container">
-                                <?php if ($prodPricing['is_on_sale']): ?>
-                                    <span class="price-original"><?= formatPrice($prodPricing['original_price']); ?></span>
-                                    <span class="product-price price-discounted"><?= formatPrice($prodPricing['current_price']); ?></span>
-                                <?php else: ?>
-                                    <span class="product-price"><?= formatPrice($prodPricing['current_price']); ?></span>
-                                <?php endif; ?>
+                                <span class="product-price"><?= formatPrice((int)$prod['price']); ?></span>
                             </div>
                             <div class="product-card-actions">
                                 <a href="product.php?id=<?= $prod['id']; ?>" class="product-card-btn product-card-btn-details"><?= e(__('view_details', 'Details')); ?></a>

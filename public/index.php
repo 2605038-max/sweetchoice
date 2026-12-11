@@ -22,10 +22,7 @@ $catStmt = $pdo->query("
 ");
 $categories = $catStmt->fetchAll(PDO::FETCH_ASSOC);
 
-// 3. Special Offers: Active Individual Product Sales from the single shared `products` pricing source
-$specialOffers = getActiveSpecialOffers($pdo, 4);
-
-// 4. Curated Cake & Drink Pairings: Signature in-stock Cake + Drink bundle sets
+// 3. Curated Cake & Drink Pairings: Signature in-stock Cake + Drink bundle sets
 $showcasePairingSets = getShowcasePairingSets($pdo, 3);
 
 // 5. Seasonal & Limited Edition Campaign (Items from category 6 or limited availability)
@@ -177,14 +174,10 @@ if ($remainingSlots > 0) {
         <div class="product-grid">
             <?php foreach ($popularProducts as $popItem): 
                 $isFav = isProductFavorited($pdo, (int)$popItem['id']);
-                $popPricing = getProductPricing($popItem);
             ?>
                 <div class="product-card">
                     <div class="product-img-wrapper">
                         <div class="product-badges">
-                            <?php if ($popPricing['is_on_sale']): ?>
-                                <span class="badge badge-discount">-<?= $popPricing['sale_discount_percent']; ?>% OFF</span>
-                            <?php endif; ?>
                             <?= renderAvailabilityBadge($popItem['availability']); ?>
                             <?php if (!empty($popItem['is_popular'])): ?>
                                 <span class="badge badge-popular"><?= e(__('badge_popular', isJapanese() ? '人気' : 'Popular')); ?></span>
@@ -207,19 +200,16 @@ if ($remainingSlots > 0) {
                             <p class="product-desc"><?= e(getLocalized($popItem, 'description')); ?></p>
                         </div>
 
-                        <div class="product-stock-indicator">
-                            <span class="stock-dot"></span>
-                            <span class="stock-text"><?= (int)$popItem['stock']; ?> <?= e(__('units_available', 'units in stock')); ?></span>
-                        </div>
+                        <?php if ((int)$popItem['stock'] > 0 && (int)$popItem['stock'] <= 5): ?>
+                            <div class="product-stock-indicator is-low-stock">
+                                <span class="stock-dot"></span>
+                                <span class="stock-text"><?= e(__('almost_out_of_stock', isJapanese() ? '残りわずか' : 'Almost out of stock')); ?></span>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="product-footer">
                             <div class="price-container">
-                                <?php if ($popPricing['is_on_sale']): ?>
-                                    <span class="price-original"><?= formatPrice($popPricing['original_price']); ?></span>
-                                    <span class="product-price price-discounted"><?= formatPrice($popPricing['current_price']); ?></span>
-                                <?php else: ?>
-                                    <span class="product-price"><?= formatPrice($popPricing['current_price']); ?></span>
-                                <?php endif; ?>
+                                <span class="product-price"><?= formatPrice((int)$popItem['price']); ?></span>
                             </div>
 
                             <div class="product-card-actions">
@@ -280,88 +270,6 @@ if ($remainingSlots > 0) {
         </div>
     </div>
 </div>
-
-<!-- 2. Smart Special Offers (High Priority Business Concept) -->
-<?php if (!empty($specialOffers)): ?>
-<section class="smart-offers-section">
-    <div class="container">
-        <div class="section-header">
-            <span class="section-tag section-tag-natural"><?= e(__('special_offers_tag', 'Smart Special Offers')); ?></span>
-            <h2 class="section-title"><?= e(__('special_offers_title', 'Freshly Baked with Dynamic Savings')); ?></h2>
-            <p class="section-subtitle"><?= e(__('special_offers_subtitle', 'Enjoy special inventory-based savings on our handcrafted favorites while daily allocations last.')); ?></p>
-        </div>
-
-        <div class="product-grid">
-            <?php foreach ($specialOffers as $spItem): 
-                $spPricing = $spItem['pricing'] ?? getProductPricing($spItem);
-                $isFav = isProductFavorited($pdo, (int)$spItem['id']);
-            ?>
-                <div class="product-card smart-offer-card">
-                    <div class="product-img-wrapper">
-                        <div class="product-badges">
-                            <?php if ($spPricing['is_on_sale']): ?>
-                                <span class="badge badge-discount">-<?= $spPricing['sale_discount_percent']; ?>% OFF</span>
-                                <span class="badge badge-promo"><?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?></span>
-                            <?php else: ?>
-                                <?= renderAvailabilityBadge($spItem['availability']); ?>
-                            <?php endif; ?>
-                        </div>
-                        <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $spItem['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>" aria-label="<?= e(__('add_to_favorites', 'Favorite')); ?>">
-                            <svg class="heart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                        </button>
-                        <a href="product.php?id=<?= $spItem['id']; ?>" class="product-img-link">
-                            <img src="../uploads/products/<?= e($spItem['image']); ?>" alt="<?= e(getLocalized($spItem, 'name')); ?>" onerror="this.src='../assets/images/logo_banner.jpg'">
-                        </a>
-                    </div>
-
-                    <div class="product-body">
-                        <div>
-                            <div class="product-category-tag"><?= e(getLocalized($spItem, 'category_name')); ?></div>
-                            <h3 class="product-title">
-                                <a href="product.php?id=<?= $spItem['id']; ?>"><?= e(getLocalized($spItem, 'name')); ?></a>
-                            </h3>
-                            <p class="product-desc"><?= e(getLocalized($spItem, 'description')); ?></p>
-                        </div>
-
-                        <div class="product-stock-indicator">
-                            <span class="stock-dot"></span>
-                            <span class="stock-text"><?= (int)$spItem['stock']; ?> <?= e(__('units_available', 'units in stock')); ?></span>
-                        </div>
-
-                        <div class="product-footer">
-                            <div class="price-container">
-                                <?php if ($spPricing['is_on_sale']): ?>
-                                    <span class="price-original"><?= formatPrice($spPricing['original_price']); ?></span>
-                                    <span class="product-price price-discounted"><?= formatPrice($spPricing['current_price']); ?></span>
-                                <?php else: ?>
-                                    <span class="product-price"><?= formatPrice($spPricing['current_price']); ?></span>
-                                <?php endif; ?>
-                            </div>
-
-                            <div class="product-card-actions">
-                                <a href="product.php?id=<?= $spItem['id']; ?>" class="product-card-btn product-card-btn-details">
-                                    <?= e(__('view_details', 'Details')); ?>
-                                </a>
-                                <form action="cart.php" method="POST" class="add-to-cart-form product-card-cart-form">
-                                    <input type="hidden" name="action" value="add">
-                                    <input type="hidden" name="product_id" value="<?= $spItem['id']; ?>">
-                                    <input type="hidden" name="quantity" value="1">
-                                    <?php if (!empty($spPricing['is_on_sale'])): ?>
-                                        <input type="hidden" name="is_special_offer" value="1">
-                                    <?php endif; ?>
-                                    <button type="submit" class="product-card-btn product-card-btn-cart">
-                                        <?= e(__('add_to_cart', 'Add to Cart')); ?>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </div>
-</section>
-<?php endif; ?>
 
 <!-- 3. Explore Our Collections -->
 <section class="collections-section">
@@ -528,8 +436,6 @@ if (empty($dynamicFlavorTags)) {
             <?php foreach ($showcasePairingSets as $set): 
                 $d = $set['dessert'];
                 $b = $set['drink'];
-                $dPricing = $d['pricing'] ?? getProductPricing($d);
-                $bPricing = $b['pricing'] ?? getProductPricing($b);
                 $pairNote = isJapanese() ? ($set['pairing_note_ja'] ?? '') : ($set['pairing_note_en'] ?? '');
             ?>
                 <div class="pairing-combo-card">
@@ -550,12 +456,7 @@ if (empty($dynamicFlavorTags)) {
                                 <span class="pairing-item-role"><?= isJapanese() ? 'ケーキ' : 'Cake'; ?></span>
                                 <strong class="pairing-item-name"><a href="product.php?id=<?= $d['id']; ?>"><?= e(getLocalized($d, 'name')); ?></a></strong>
                                 <div>
-                                    <?php if ($dPricing['is_on_sale']): ?>
-                                        <span class="price-original" style="font-size:0.78rem;"><?= formatPrice($dPricing['original_price']); ?></span>
-                                        <span class="pairing-item-price" style="color:var(--color-btn-primary);"><?= formatPrice($dPricing['current_price']); ?></span>
-                                    <?php else: ?>
-                                        <span class="pairing-item-price"><?= formatPrice($dPricing['current_price']); ?></span>
-                                    <?php endif; ?>
+                                    <span class="pairing-item-price"><?= formatPrice((int)$d['price']); ?></span>
                                 </div>
                             </div>
                         </div>
@@ -572,12 +473,7 @@ if (empty($dynamicFlavorTags)) {
                                 <span class="pairing-item-role"><?= isJapanese() ? 'ドリンク' : 'Drink'; ?></span>
                                 <strong class="pairing-item-name"><a href="product.php?id=<?= $b['id']; ?>"><?= e(getLocalized($b, 'name')); ?></a></strong>
                                 <div>
-                                    <?php if ($bPricing['is_on_sale']): ?>
-                                        <span class="price-original" style="font-size:0.78rem;"><?= formatPrice($bPricing['original_price']); ?></span>
-                                        <span class="pairing-item-price" style="color:var(--color-btn-primary);"><?= formatPrice($bPricing['current_price']); ?></span>
-                                    <?php else: ?>
-                                        <span class="pairing-item-price"><?= formatPrice($bPricing['current_price']); ?></span>
-                                    <?php endif; ?>
+                                    <span class="pairing-item-price"><?= formatPrice((int)$b['price']); ?></span>
                                 </div>
                             </div>
                         </div>
@@ -635,14 +531,10 @@ if (empty($dynamicFlavorTags)) {
         <div class="product-grid seasonal-grid">
             <?php foreach ($seasonalProducts as $seasonProd): 
                 $isFav = isProductFavorited($pdo, (int)$seasonProd['id']);
-                $seasonPricing = getProductPricing($seasonProd);
             ?>
                 <div class="product-card seasonal-card">
                     <div class="product-img-wrapper">
                         <div class="product-badges">
-                            <?php if ($seasonPricing['is_on_sale']): ?>
-                                <span class="badge badge-discount">-<?= $seasonPricing['sale_discount_percent']; ?>% OFF</span>
-                            <?php endif; ?>
                             <span class="badge badge-limited"><?= e(__('limited_stock', 'Limited Edition')); ?></span>
                         </div>
                         <button type="button" class="btn-favorite <?= $isFav ? 'active' : ''; ?>" data-product-id="<?= $seasonProd['id']; ?>" title="<?= e(__('add_to_favorites', 'Favorite')); ?>" aria-label="<?= e(__('add_to_favorites', 'Favorite')); ?>">
@@ -664,12 +556,7 @@ if (empty($dynamicFlavorTags)) {
 
                         <div class="product-footer">
                             <div class="price-container">
-                                <?php if ($seasonPricing['is_on_sale']): ?>
-                                    <span class="price-original"><?= formatPrice($seasonPricing['original_price']); ?></span>
-                                    <span class="product-price price-discounted"><?= formatPrice($seasonPricing['current_price']); ?></span>
-                                <?php else: ?>
-                                    <span class="product-price"><?= formatPrice($seasonPricing['current_price']); ?></span>
-                                <?php endif; ?>
+                                <span class="product-price"><?= formatPrice((int)$seasonProd['price']); ?></span>
                             </div>
                             <a href="product.php?id=<?= $seasonProd['id']; ?>" class="btn btn-primary btn-sm">
                                 <?= e(__('view_details', 'Details')); ?>

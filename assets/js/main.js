@@ -57,13 +57,36 @@ document.addEventListener('DOMContentLoaded', () => {
         const qtyInput = productForm.querySelector('.qty-input');
         const customRadios = productForm.querySelectorAll('.custom-radio');
 
+        const customToggleBtn = document.getElementById('customization-toggle-btn');
+        const customSection = document.getElementById('customization-section');
+        const customBody = document.getElementById('customization-options-body');
+        const customSummary = document.getElementById('customization-selected-summary');
+
+        if (customToggleBtn && customBody) {
+            customToggleBtn.addEventListener('click', () => {
+                const isOpen = customBody.style.display !== 'none';
+                customBody.style.display = isOpen ? 'none' : 'block';
+                customToggleBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+                if (customSection) {
+                    customSection.classList.toggle('is-open', !isOpen);
+                }
+            });
+        }
+
         function updateProductTotal() {
             let extraTotal = 0;
+            const selectedNames = [];
             customRadios.forEach(radio => {
                 if (radio.checked) {
                     extraTotal += parseInt(radio.getAttribute('data-extra-price'), 10) || 0;
+                    const optName = radio.getAttribute('data-option-name');
+                    if (optName) selectedNames.push(optName);
                 }
             });
+
+            if (customSummary && selectedNames.length > 0) {
+                customSummary.textContent = selectedNames.join(' / ');
+            }
 
             const qty = parseInt(qtyInput ? qtyInput.value : 1, 10) || 1;
             const unitPrice = basePrice + extraTotal;
@@ -134,7 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const fulfillmentLabels = {
-            dine_in: checkoutForm.getAttribute('data-label-dine-in') || 'Dine-in (店内)',
+            dine_in: checkoutForm.getAttribute('data-label-dine-in') || 'Dine-in',
             pickup: checkoutForm.getAttribute('data-label-pickup') || 'Store Pickup',
             delivery: checkoutForm.getAttribute('data-label-delivery') || 'Local Delivery',
             '': checkoutForm.getAttribute('data-label-not-selected') || 'Not selected'
@@ -685,7 +708,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!/(^|\/)cart\.php(\?.*)?$/i.test(formAction)) return;
 
         const actionInput = form.querySelector('input[name="action"]');
-        if (!actionInput || actionInput.value !== 'add') return;
+        if (!actionInput || (actionInput.value !== 'add' && actionInput.value !== 'add_bundle')) return;
 
         e.preventDefault();
 
@@ -732,5 +755,241 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
             });
+    });
+
+    // 8. Product Reviews - Interactive 5-Star Post Rating, Review Form Toggle, Star Picker & Inline Edit
+    const reviewPostStarsBar = document.querySelector('[data-review-post-stars]');
+    const toggleReviewFormBtn = document.getElementById('toggle-review-form-btn');
+    const reviewFormCard = document.getElementById('review-form');
+    const closeReviewFormBtn = document.getElementById('close-review-form-btn');
+    const cancelReviewFormBtn = document.getElementById('cancel-review-form-btn');
+    const reviewRatingInput = document.getElementById('review-rating-input');
+    const reviewSelectedSummary = document.getElementById('review-selected-summary');
+    const reviewCreateForm = document.querySelector('[data-review-create-form]');
+    const reviewCreateError = document.querySelector('[data-review-create-error]');
+
+    function setReviewFormVisible(visible, focusTextarea = false) {
+        if (!reviewFormCard) return;
+        reviewFormCard.style.display = visible ? 'block' : 'none';
+        if (toggleReviewFormBtn) {
+            toggleReviewFormBtn.setAttribute('aria-expanded', visible ? 'true' : 'false');
+        }
+        if (visible) {
+            reviewFormCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            if (focusTextarea) {
+                const textarea = reviewFormCard.querySelector('textarea');
+                if (textarea) textarea.focus();
+            }
+        }
+    }
+
+    if (reviewPostStarsBar) {
+        const postStars = Array.from(reviewPostStarsBar.querySelectorAll('[data-post-star]'));
+        const postLabel = document.querySelector('[data-review-post-label]');
+        const guestPrompt = document.querySelector('[data-review-guest-prompt]');
+        const isLoggedIn = reviewPostStarsBar.getAttribute('data-logged-in') === '1';
+        const hasReviewed = reviewPostStarsBar.getAttribute('data-has-reviewed') === '1';
+        const userReviewId = reviewPostStarsBar.getAttribute('data-user-review-id') || '0';
+        let selectedPostRating = parseInt(reviewPostStarsBar.getAttribute('data-initial-rating'), 10) || 0;
+
+        function paintPostStars(activeRating, isHover = false) {
+            postStars.forEach(btn => {
+                const val = parseInt(btn.getAttribute('data-post-star'), 10) || 0;
+                btn.classList.toggle('is-selected', !isHover && activeRating > 0 && val <= activeRating);
+                btn.classList.toggle('is-hovered', isHover && activeRating > 0 && val <= activeRating);
+            });
+        }
+
+        function selectPostRating(rating, openForm = true) {
+            if (!isLoggedIn) {
+                if (guestPrompt) {
+                    guestPrompt.style.display = 'inline-flex';
+                }
+                return;
+            }
+
+            const safeRating = Math.max(1, Math.min(5, parseInt(rating, 10) || 0));
+            selectedPostRating = safeRating;
+
+            postStars.forEach(btn => {
+                const val = parseInt(btn.getAttribute('data-post-star'), 10) || 0;
+                btn.setAttribute('aria-checked', val === safeRating ? 'true' : 'false');
+            });
+            paintPostStars(safeRating, false);
+
+            // If user already submitted a review, open their inline edit form pre-filled with the clicked rating
+            if (hasReviewed) {
+                const ownCard = document.querySelector(`[data-review-card="${userReviewId}"]`);
+                if (ownCard) {
+                    const viewEl = ownCard.querySelector('[data-review-view]');
+                    const editForm = ownCard.querySelector('[data-review-edit-form]');
+                    if (viewEl && editForm) {
+                        viewEl.style.display = 'none';
+                        editForm.style.display = 'block';
+                        const targetStarBtn = editForm.querySelector(`[data-star-value="${safeRating}"]`);
+                        if (targetStarBtn) targetStarBtn.click();
+                        editForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                }
+                if (postLabel) {
+                    postLabel.textContent = isJaPage
+                        ? `選択中の評価：★${safeRating}（${safeRating} / 5）— 下のフォームで保存してください`
+                        : `Selected Rating: ${safeRating} / 5 — Save your updated review below`;
+                }
+                return;
+            }
+
+            if (reviewRatingInput) {
+                reviewRatingInput.value = String(safeRating);
+            }
+            if (reviewCreateError) {
+                reviewCreateError.style.display = 'none';
+            }
+            if (postLabel) {
+                postLabel.textContent = isJaPage
+                    ? `選択中の評価：★${safeRating}（${safeRating} / 5）`
+                    : `Selected Rating: ${safeRating} / 5`;
+            }
+            if (reviewSelectedSummary) {
+                reviewSelectedSummary.textContent = isJaPage
+                    ? `選択中の評価：★${safeRating}（${safeRating} / 5）`
+                    : `Selected Rating: ★${safeRating} (${safeRating} / 5)`;
+                reviewSelectedSummary.classList.add('has-rating');
+            }
+            if (openForm) {
+                setReviewFormVisible(true, false);
+            }
+        }
+
+        postStars.forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectPostRating(btn.getAttribute('data-post-star'), true);
+            });
+            btn.addEventListener('mouseenter', () => {
+                paintPostStars(parseInt(btn.getAttribute('data-post-star'), 10) || 0, true);
+            });
+            btn.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    selectPostRating(Math.min(5, selectedPostRating + 1), true);
+                } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    selectPostRating(Math.max(1, selectedPostRating - 1), true);
+                }
+            });
+        });
+
+        reviewPostStarsBar.addEventListener('mouseleave', () => {
+            paintPostStars(selectedPostRating, false);
+        });
+    }
+
+    if (toggleReviewFormBtn && reviewFormCard) {
+        toggleReviewFormBtn.addEventListener('click', () => {
+            const isOpen = reviewFormCard.style.display !== 'none';
+            setReviewFormVisible(!isOpen, !isOpen);
+        });
+    }
+    if (closeReviewFormBtn) {
+        closeReviewFormBtn.addEventListener('click', () => setReviewFormVisible(false));
+    }
+    if (cancelReviewFormBtn) {
+        cancelReviewFormBtn.addEventListener('click', () => setReviewFormVisible(false));
+    }
+
+    if (reviewCreateForm) {
+        reviewCreateForm.addEventListener('submit', (e) => {
+            const ratingVal = reviewRatingInput ? parseInt(reviewRatingInput.value, 10) : 0;
+            if (!(ratingVal >= 1 && ratingVal <= 5)) {
+                e.preventDefault();
+                if (reviewCreateError) {
+                    reviewCreateError.textContent = isJaPage
+                        ? '上の星（1〜5）をクリックして評価を選択してください。'
+                        : 'Please click one of the 5 stars above to select your rating.';
+                    reviewCreateError.style.display = 'block';
+                }
+                if (reviewPostStarsBar) {
+                    reviewPostStarsBar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            } else if (reviewCreateError) {
+                reviewCreateError.style.display = 'none';
+            }
+        });
+    }
+
+    document.querySelectorAll('[data-star-picker]').forEach(picker => {
+        const input = picker.querySelector('[data-star-input]');
+        const buttons = Array.from(picker.querySelectorAll('[data-star-value]'));
+        const label = picker.querySelector('[data-star-label]');
+        if (!input || buttons.length === 0) return;
+
+        function paintStars(activeVal, isHover = false) {
+            buttons.forEach(btn => {
+                const val = parseInt(btn.getAttribute('data-star-value'), 10) || 0;
+                btn.classList.toggle('is-selected', !isHover && val <= activeVal);
+                btn.classList.toggle('is-hovered', isHover && val <= activeVal);
+            });
+        }
+
+        function setRating(val) {
+            const safeVal = Math.max(1, Math.min(5, parseInt(val, 10) || 5));
+            input.value = String(safeVal);
+            buttons.forEach(btn => {
+                const btnVal = parseInt(btn.getAttribute('data-star-value'), 10) || 0;
+                btn.setAttribute('aria-checked', btnVal === safeVal ? 'true' : 'false');
+            });
+            paintStars(safeVal, false);
+            if (label) {
+                label.textContent = `${safeVal} / 5`;
+            }
+        }
+
+        buttons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                setRating(btn.getAttribute('data-star-value'));
+            });
+            btn.addEventListener('mouseenter', () => {
+                paintStars(parseInt(btn.getAttribute('data-star-value'), 10) || 5, true);
+            });
+            btn.addEventListener('keydown', (e) => {
+                const cur = parseInt(input.value, 10) || 5;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setRating(Math.min(5, cur + 1));
+                } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setRating(Math.max(1, cur - 1));
+                }
+            });
+        });
+
+        picker.addEventListener('mouseleave', () => {
+            paintStars(parseInt(input.value, 10) || 5, false);
+        });
+
+        setRating(input.value || 5);
+    });
+
+    document.querySelectorAll('[data-review-card]').forEach(card => {
+        const viewEl = card.querySelector('[data-review-view]');
+        const formEl = card.querySelector('[data-review-edit-form]');
+        const openBtn = card.querySelector('[data-review-edit-open]');
+        const cancelBtn = card.querySelector('[data-review-edit-cancel]');
+        if (!viewEl || !formEl) return;
+
+        if (openBtn) {
+            openBtn.addEventListener('click', () => {
+                viewEl.style.display = 'none';
+                formEl.style.display = 'block';
+                const textarea = formEl.querySelector('textarea');
+                if (textarea) textarea.focus();
+            });
+        }
+        if (cancelBtn) {
+            cancelBtn.addEventListener('click', () => {
+                formEl.style.display = 'none';
+                viewEl.style.display = 'block';
+            });
+        }
     });
 });

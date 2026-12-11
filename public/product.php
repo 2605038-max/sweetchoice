@@ -51,39 +51,50 @@ foreach ($rawCustomizations as $cust) {
     $customGroups[$groupName][] = $cust;
 }
 
-// Fetch approved reviews
-$revStmt = $pdo->prepare("SELECT r.*, u.name AS user_name 
-                        FROM reviews r 
-                        JOIN users u ON r.user_id = u.id 
-                        WHERE r.product_id = ? AND r.is_approved = 1 
-                        ORDER BY r.created_at DESC");
+// Fetch approved reviews (newest first)
+$revStmt = $pdo->prepare("
+    SELECT r.*, u.name AS user_name
+    FROM reviews r
+    JOIN users u ON r.user_id = u.id
+    WHERE r.product_id = ? AND r.is_approved = 1
+    ORDER BY r.created_at DESC, r.id DESC
+");
 $revStmt->execute([$productId]);
 $reviews = $revStmt->fetchAll();
+
+$reviewCount = count($reviews);
+$averageRating = 0.0;
+if ($reviewCount > 0) {
+    $ratingSum = 0;
+    foreach ($reviews as $revItem) {
+        $ratingSum += (int)$revItem['rating'];
+    }
+    $averageRating = round($ratingSum / $reviewCount, 1);
+}
 
 // Fetch bidirectional pairings for this product (dessert <-> drink)
 $isCurrentDrink = isDrinkProduct($pdo, $productId);
 $pairings = getProductPairings($pdo, $productId, 4);
 
-// Check if logged-in user has ordered this product and completed the order (for review eligibility)
-$canReview = false;
-$userId = $_SESSION['user_id'] ?? null;
-if ($userId) {
-    $checkOrderStmt = $pdo->prepare("SELECT 1 FROM orders o 
-                                    JOIN order_items oi ON o.id = oi.order_id 
-                                    WHERE o.user_id = ? AND oi.product_id = ? AND o.status IN ('Completed', 'Delivered') 
-                                    LIMIT 1");
-    $checkOrderStmt->execute([$userId, $productId]);
-    if ($checkOrderStmt->fetch()) {
-        $canReview = true;
-    }
+// Check logged-in customer & whether they already submitted a review for this product
+$userId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+$isLoggedInCustomer = ($userId > 0);
+$userReview = null;
+if ($isLoggedInCustomer) {
+    $userRevStmt = $pdo->prepare("SELECT * FROM reviews WHERE product_id = ? AND user_id = ? LIMIT 1");
+    $userRevStmt->execute([$productId, $userId]);
+    $userReview = $userRevStmt->fetch() ?: null;
 }
+
+// One-time inline feedback message inside the review section after submit/edit/delete
+$reviewFeedback = $_SESSION['review_feedback'] ?? null;
+unset($_SESSION['review_feedback']);
 
 $pageTitle = getLocalized($product, 'name');
 require_once __DIR__ . '/../includes/header.php';
 
 $isFavorited = isProductFavorited($pdo, $productId);
 $isSoldOut = ($product['availability'] === 'sold_out' || (int)$product['stock'] <= 0);
-$productPricing = getProductPricing($product);
 ?>
 
 <div class="container" style="padding: 40px 20px;">
@@ -121,27 +132,13 @@ $productPricing = getProductPricing($product);
 
             <div class="price-stock-row">
                 <div>
-                    <?php if ($productPricing['is_on_sale']): ?>
-                        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
-                            <span class="badge badge-discount">-<?= $productPricing['sale_discount_percent']; ?>% OFF</span>
-                            <span class="badge badge-promo"><?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?></span>
-                            <span style="font-size:0.95rem; text-decoration:line-through; color:var(--color-secondary-text);">
-                                <?= formatPrice($productPricing['original_price']); ?>
-                            </span>
-                            <span style="font-size:0.84rem; color:#2E7D32; font-weight:700;">
-                                (-<?= formatPrice($productPricing['sale_discount_amount']); ?>)
-                            </span>
-                        </div>
-                        <div class="detail-price price-discounted" id="dynamic-total-price"><?= formatPrice($productPricing['current_price']); ?></div>
-                    <?php else: ?>
-                        <div class="detail-price" id="dynamic-total-price"><?= formatPrice($productPricing['current_price']); ?></div>
-                    <?php endif; ?>
+                    <div class="detail-price" id="dynamic-total-price"><?= formatPrice((int)$product['price']); ?></div>
                 </div>
                 <div style="font-size:0.9rem; color:var(--color-secondary-text);">
                     <?php if ($isSoldOut): ?>
                         <span style="color:var(--color-danger); font-weight:700;"><?= e(__('out_of_stock', 'Sold Out')); ?></span>
-                    <?php else: ?>
-                        <?= $product['stock']; ?> <?= e(__('stock_remaining', 'units left in stock')); ?>
+                    <?php elseif ((int)$product['stock'] <= 5): ?>
+                        <span style="color:#A36B28; font-weight:600;"><?= e(__('almost_out_of_stock', isJapanese() ? '残りわずか' : 'Almost out of stock')); ?></span>
                     <?php endif; ?>
                 </div>
             </div>
@@ -183,40 +180,66 @@ $productPricing = getProductPricing($product);
             </div>
 
             <!-- Order & Customization Form -->
-            <form action="cart.php" method="POST" id="product-order-form" data-base-price="<?= $productPricing['current_price']; ?>">
+            <form action="cart.php" method="POST" id="product-order-form" data-base-price="<?= (int)$product['price']; ?>">
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="product_id" value="<?= $productId; ?>">
 
-                <?php if (!empty($customGroups)): ?>
-                    <div class="customization-section">
-                        <h3 style="font-size:1.1rem; margin-bottom:16px;"> <?= e(__('customization_heading', 'Customize Your Treat')); ?></h3>
-                        <?php foreach ($customGroups as $groupName => $options): ?>
-                            <div class="custom-group">
-                                <div class="custom-group-title"><?= e($groupName); ?>:</div>
-                                <div class="custom-options-row">
-                                    <?php foreach ($options as $optIdx => $opt): 
-                                        $optName = isJapanese() ? $opt['option_name_ja'] : $opt['option_name_en'];
-                                        $extra = (int)$opt['price_extra'];
-                                        $isChecked = ($opt['is_default'] || $optIdx === 0);
-                                        $groupSlug = preg_replace('/[^a-zA-Z0-9_]/', '_', strtolower($opt['group_name_en']));
-                                    ?>
-                                        <label class="custom-option-label">
-                                            <input type="radio" 
-                                                name="custom[<?= e($opt['group_name_en']); ?>]" 
-                                                value="<?= e($opt['id']); ?>" 
-                                                class="custom-radio" 
-                                                data-extra-price="<?= $extra; ?>"
-                                                data-option-name="<?= e($optName); ?>"
-                                                <?= $isChecked ? 'checked' : ''; ?>>
-                                            <span><?= e($optName); ?></span>
-                                            <?php if ($extra > 0): ?>
-                                                <span class="extra-price-tag">+<?= formatPrice($extra); ?></span>
-                                            <?php endif; ?>
-                                        </label>
-                                    <?php endforeach; ?>
+                <?php if (!empty($customGroups)):
+                    $defaultSelectionLabels = [];
+                    foreach ($customGroups as $gOpts) {
+                        foreach ($gOpts as $oIdx => $oRow) {
+                            if ($oRow['is_default'] || $oIdx === 0) {
+                                $defaultSelectionLabels[] = isJapanese() ? $oRow['option_name_ja'] : $oRow['option_name_en'];
+                                break;
+                            }
+                        }
+                    }
+                ?>
+                    <div class="customization-section is-collapsible" id="customization-section">
+                        <button type="button"
+                                class="customization-toggle"
+                                id="customization-toggle-btn"
+                                aria-expanded="false"
+                                aria-controls="customization-options-body">
+                            <span class="customization-toggle-left">
+                                <span class="customization-toggle-title"><?= e(__('customization_heading', 'Customize Your Treat')); ?></span>
+                                <?php if (!empty($defaultSelectionLabels)): ?>
+                                    <span class="customization-selected-summary" id="customization-selected-summary">
+                                        <?= e(implode(' / ', $defaultSelectionLabels)); ?>
+                                    </span>
+                                <?php endif; ?>
+                            </span>
+                            <span class="customization-toggle-icon" aria-hidden="true">&#9662;</span>
+                        </button>
+
+                        <div class="customization-body" id="customization-options-body" style="display:none;">
+                            <?php foreach ($customGroups as $groupName => $options): ?>
+                                <div class="custom-group">
+                                    <div class="custom-group-title"><?= e($groupName); ?>:</div>
+                                    <div class="custom-options-row">
+                                        <?php foreach ($options as $optIdx => $opt): 
+                                            $optName = isJapanese() ? $opt['option_name_ja'] : $opt['option_name_en'];
+                                            $extra = (int)$opt['price_extra'];
+                                            $isChecked = ($opt['is_default'] || $optIdx === 0);
+                                        ?>
+                                            <label class="custom-option-label">
+                                                <input type="radio" 
+                                                    name="custom[<?= e($opt['group_name_en']); ?>]" 
+                                                    value="<?= e($opt['id']); ?>" 
+                                                    class="custom-radio" 
+                                                    data-extra-price="<?= $extra; ?>"
+                                                    data-option-name="<?= e($optName); ?>"
+                                                    <?= $isChecked ? 'checked' : ''; ?>>
+                                                <span><?= e($optName); ?></span>
+                                                <?php if ($extra > 0): ?>
+                                                    <span class="extra-price-tag">+<?= formatPrice($extra); ?></span>
+                                                <?php endif; ?>
+                                            </label>
+                                        <?php endforeach; ?>
+                                    </div>
                                 </div>
-                            </div>
-                        <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        </div>
                     </div>
                 <?php endif; ?>
 
@@ -241,6 +264,251 @@ $productPricing = getProductPricing($product);
         </div>
     </div>
 
+    <!-- Customer Reviews & Star Ratings Section -->
+    <section id="reviews-section" class="reviews-section">
+        <div class="reviews-header">
+            <h2 class="reviews-section-title"><?= e(__('customer_reviews', isJapanese() ? 'お客様のレビュー' : 'Customer Reviews')); ?></h2>
+            <div class="reviews-header-action">
+                <?php if ($isLoggedInCustomer && !$userReview): ?>
+                    <button type="button"
+                            id="toggle-review-form-btn"
+                            class="btn btn-secondary btn-sm"
+                            aria-expanded="false"
+                            aria-controls="review-form">
+                        <?= e(__('write_review', isJapanese() ? 'レビューを書く' : 'Write a Review')); ?>
+                    </button>
+                <?php elseif (!$isLoggedInCustomer): ?>
+                    <a href="login.php" class="btn btn-secondary btn-sm">
+                        <?= e(isJapanese() ? 'ログインしてレビューを書く' : 'Log in to Write a Review'); ?>
+                    </a>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <?php if (is_array($reviewFeedback) && !empty($reviewFeedback['message'])): ?>
+            <div class="alert alert-<?= e($reviewFeedback['type'] ?? 'info'); ?> reviews-feedback-alert" role="status">
+                <span><?= e($reviewFeedback['message']); ?></span>
+                <button type="button" class="reviews-alert-close" onclick="this.parentElement.remove();" aria-label="Close">&times;</button>
+            </div>
+        <?php endif; ?>
+
+        <!-- Minimal Rating Summary & Interactive 5-Star Review Post Widget -->
+        <?php $existingUserRating = ($isLoggedInCustomer && $userReview) ? max(1, min(5, (int)$userReview['rating'])) : 0; ?>
+        <div class="reviews-overview-box">
+            <div class="reviews-overview-meta">
+                <span class="reviews-avg-number"><?= $reviewCount > 0 ? number_format($averageRating, 1) : '0.0'; ?></span>
+                <span class="reviews-avg-denom">/ 5</span>
+                <span class="reviews-count-text">
+                    <?= isJapanese()
+                        ? sprintf('（全 %d 件のレビュー）', $reviewCount)
+                        : sprintf('(%d %s)', $reviewCount, $reviewCount === 1 ? 'review' : 'reviews'); ?>
+                </span>
+            </div>
+
+            <div class="review-star-filter"
+                 data-review-post-stars
+                 data-logged-in="<?= $isLoggedInCustomer ? '1' : '0'; ?>"
+                 data-has-reviewed="<?= $userReview ? '1' : '0'; ?>"
+                 data-user-review-id="<?= $userReview ? (int)$userReview['id'] : 0; ?>"
+                 data-initial-rating="<?= $existingUserRating; ?>"
+                 role="radiogroup"
+                 aria-label="<?= e(__('rating', isJapanese() ? '評価を選択' : 'Select Rating')); ?>">
+                <?php for ($s = 1; $s <= 5; $s++): ?>
+                    <button type="button"
+                            class="review-filter-star <?= ($existingUserRating > 0 && $s <= $existingUserRating) ? 'is-selected' : ''; ?>"
+                            data-post-star="<?= $s; ?>"
+                            role="radio"
+                            aria-checked="<?= ($existingUserRating === $s) ? 'true' : 'false'; ?>"
+                            aria-label="<?= e(isJapanese() ? "★{$s} を選択" : "Rate {$s} out of 5 stars"); ?>">★</button>
+                <?php endfor; ?>
+            </div>
+
+            <div class="review-filter-status" data-review-post-status>
+                <span class="review-filter-status-text" data-review-post-label>
+                    <?php if (!$isLoggedInCustomer): ?>
+                        <?= e(isJapanese() ? '星をクリックして評価（ログインが必要です）' : 'Click a star to rate this dessert (login required)'); ?>
+                    <?php elseif ($userReview): ?>
+                        <?= e(isJapanese()
+                            ? "あなたの評価：★{$existingUserRating}（{$existingUserRating} / 5）— 星をクリックして変更できます"
+                            : "Your Rating: {$existingUserRating} / 5 — Click a star to edit"); ?>
+                    <?php else: ?>
+                        <?= e(isJapanese() ? '星をクリックして評価・レビューを投稿' : 'Click a star to rate and post a review'); ?>
+                    <?php endif; ?>
+                </span>
+            </div>
+
+            <?php if (!$isLoggedInCustomer): ?>
+                <div class="review-guest-inline-prompt" data-review-guest-prompt style="display:none;">
+                    <span><?= e(isJapanese() ? 'レビューを投稿するにはログインしてください。' : 'Please log in to submit your rating and review.'); ?></span>
+                    <a href="login.php" class="btn btn-primary btn-sm"><?= e(__('nav_login', isJapanese() ? 'ログイン' : 'Login')); ?></a>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Review Submission Form (Opens when customer clicks a star or 「レビューを書く」) -->
+        <?php if ($isLoggedInCustomer && !$userReview): ?>
+            <div id="review-form" class="review-form-card" style="display:none;">
+                <div class="review-form-header">
+                    <h3 class="review-form-title"><?= e(__('write_review', isJapanese() ? 'レビューを書く' : 'Write a Review')); ?></h3>
+                    <button type="button" class="review-form-close" id="close-review-form-btn" aria-label="<?= e(isJapanese() ? '閉じる' : 'Close'); ?>">&times;</button>
+                </div>
+                <form action="api/review.php" method="POST" class="review-submit-form" data-review-create-form novalidate>
+                    <input type="hidden" name="action" value="create">
+                    <input type="hidden" name="product_id" value="<?= $productId; ?>">
+                    <input type="hidden" name="csrf_token" value="<?= getCsrfToken(); ?>">
+                    <input type="hidden" name="rating" id="review-rating-input" value="">
+
+                    <div class="review-form-error" data-review-create-error style="display:none;" role="alert"></div>
+
+                    <div class="review-selected-summary" id="review-selected-summary">
+                        <?= e(isJapanese() ? '上の星をクリックして評価（1〜5）を選択してください。' : 'Click a star above to select your rating (1–5).'); ?>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="review-comment-input">
+                            <?= e(__('your_review', isJapanese() ? 'レビューを書く' : 'Write a Review')); ?>
+                            <span class="review-optional-tag"><?= e(isJapanese() ? '（任意）' : '(Optional)'); ?></span>
+                        </label>
+                        <textarea id="review-comment-input"
+                                  name="comment"
+                                  rows="3"
+                                  maxlength="1000"
+                                  class="form-control"
+                                  placeholder="<?= e(isJapanese() ? 'ご感想があればご記入ください（星の評価だけでも投稿できます）...' : 'Share your thoughts (optional — you can also submit a star rating only)...'); ?>"></textarea>
+                    </div>
+
+                    <div class="review-form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            <?= e(__('submit_review', isJapanese() ? 'レビューを投稿する' : 'Submit Review')); ?>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="cancel-review-form-btn">
+                            <?= e(isJapanese() ? 'キャンセル' : 'Cancel'); ?>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        <?php elseif ($isLoggedInCustomer && $userReview): ?>
+            <div class="review-status-notice">
+                <?= e(isJapanese()
+                    ? 'この商品のレビューは投稿済みです。上の星または下のレビューカードから編集・削除できます。'
+                    : 'You have already reviewed this dessert. Click a star above or edit/delete your review below.'); ?>
+            </div>
+        <?php endif; ?>
+
+        <!-- Individual Customer Reviews List (Newest First) -->
+        <?php if (empty($reviews)): ?>
+            <div class="reviews-empty-state">
+                <p><?= e(__('no_reviews_yet', isJapanese() ? 'まだレビューがありません。最初のご感想をぜひお聞かせください！' : 'No reviews yet for this dessert. Be the first to share your thoughts!')); ?></p>
+            </div>
+        <?php else: ?>
+            <div class="reviews-empty-state reviews-filter-empty" data-review-filter-empty style="display:none;">
+                <p data-review-filter-empty-text></p>
+                <button type="button" class="review-filter-reset-link" data-review-filter-reset>
+                    <?= e(isJapanese() ? 'すべてのレビューを表示' : 'Show all reviews'); ?>
+                </button>
+            </div>
+
+            <div class="reviews-grid" data-reviews-grid>
+                <?php foreach ($reviews as $rev):
+                    $isOwnReview = ($isLoggedInCustomer && (int)$rev['user_id'] === $userId);
+                    $revRating = max(1, min(5, (int)$rev['rating']));
+                    $hasComment = trim((string)($rev['comment'] ?? '')) !== '';
+                ?>
+                    <article class="review-card <?= $isOwnReview ? 'is-own-review' : ''; ?>"
+                             data-review-card="<?= (int)$rev['id']; ?>"
+                             data-review-rating="<?= $revRating; ?>"
+                             data-has-comment="<?= $hasComment ? '1' : '0'; ?>">
+                        <div class="review-card-header">
+                            <div class="review-author-wrap">
+                                <strong class="review-author-name"><?= e($rev['user_name']); ?></strong>
+                                <?php if ($isOwnReview): ?>
+                                    <span class="review-own-badge"><?= e(isJapanese() ? 'あなたのレビュー' : 'Your Review'); ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($rev['order_id'])): ?>
+                                    <span class="badge badge-available review-verified-badge"><?= e(__('review_verified', isJapanese() ? '購入者認証済み' : 'Verified Buyer')); ?></span>
+                                <?php endif; ?>
+                            </div>
+                            <time class="review-date" datetime="<?= e(date('Y-m-d', strtotime($rev['created_at']))); ?>">
+                                <?= date('Y/m/d', strtotime($rev['created_at'])); ?>
+                            </time>
+                        </div>
+
+                        <div class="review-card-rating">
+                            <?= renderStars((float)$revRating); ?>
+                            <span class="review-card-rating-num"><?= $revRating; ?>/5</span>
+                        </div>
+
+                        <div class="review-card-view" data-review-view>
+                            <?php if ($hasComment): ?>
+                                <p class="review-card-comment"><?= nl2br(e($rev['comment'])); ?></p>
+                            <?php endif; ?>
+
+                            <?php if ($isOwnReview): ?>
+                                <div class="review-card-actions">
+                                    <button type="button" class="btn btn-secondary btn-sm review-action-btn" data-review-edit-open>
+                                        <?= e(isJapanese() ? '編集' : 'Edit'); ?>
+                                    </button>
+                                    <form action="api/review.php" method="POST" style="margin:0;"
+                                          onsubmit="return confirm('<?= e(isJapanese() ? 'このレビューを削除してもよろしいですか？' : 'Are you sure you want to delete your review?'); ?>');">
+                                        <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="review_id" value="<?= (int)$rev['id']; ?>">
+                                        <input type="hidden" name="product_id" value="<?= $productId; ?>">
+                                        <input type="hidden" name="csrf_token" value="<?= getCsrfToken(); ?>">
+                                        <button type="submit" class="btn btn-secondary btn-sm review-action-btn review-delete-btn">
+                                            <?= e(isJapanese() ? '削除' : 'Delete'); ?>
+                                        </button>
+                                    </form>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+
+                        <?php if ($isOwnReview): ?>
+                            <form action="api/review.php" method="POST" class="review-edit-form" data-review-edit-form style="display:none;">
+                                <input type="hidden" name="action" value="update">
+                                <input type="hidden" name="review_id" value="<?= (int)$rev['id']; ?>">
+                                <input type="hidden" name="product_id" value="<?= $productId; ?>">
+                                <input type="hidden" name="csrf_token" value="<?= getCsrfToken(); ?>">
+
+                                <div class="form-group" style="margin-bottom:12px;">
+                                    <label class="form-label"><?= e(__('rating', isJapanese() ? '評価を選択' : 'Select Rating')); ?></label>
+                                    <div class="star-picker" data-star-picker role="radiogroup" aria-label="<?= e(__('rating', isJapanese() ? '評価を選択' : 'Select Rating')); ?>">
+                                        <input type="hidden" name="rating" value="<?= $revRating; ?>" data-star-input>
+                                        <?php for ($s = 1; $s <= 5; $s++): ?>
+                                            <button type="button"
+                                                    class="star-picker-btn <?= $s <= $revRating ? 'is-selected' : ''; ?>"
+                                                    data-star-value="<?= $s; ?>"
+                                                    role="radio"
+                                                    aria-checked="<?= $s === $revRating ? 'true' : 'false'; ?>"
+                                                    aria-label="<?= $s; ?> / 5">★</button>
+                                        <?php endfor; ?>
+                                        <span class="star-picker-value" data-star-label><?= $revRating; ?> / 5</span>
+                                    </div>
+                                </div>
+
+                                <div class="form-group" style="margin-bottom:12px;">
+                                    <label class="form-label">
+                                        <?= e(__('your_review', isJapanese() ? 'レビューを書く' : 'Write a Review')); ?>
+                                        <span class="review-optional-tag"><?= e(isJapanese() ? '（任意）' : '(Optional)'); ?></span>
+                                    </label>
+                                    <textarea name="comment" rows="3" maxlength="1000" class="form-control"><?= e($rev['comment']); ?></textarea>
+                                </div>
+
+                                <div class="review-card-actions">
+                                    <button type="submit" class="btn btn-primary btn-sm review-action-btn">
+                                        <?= e(isJapanese() ? '変更を保存' : 'Save Changes'); ?>
+                                    </button>
+                                    <button type="button" class="btn btn-secondary btn-sm review-action-btn" data-review-edit-cancel>
+                                        <?= e(isJapanese() ? 'キャンセル' : 'Cancel'); ?>
+                                    </button>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+
     <!-- Bidirectional Pairing Recommendations Section -->
     <?php if (!empty($pairings)): ?>
         <section class="pairing-section" style="margin-top:50px; padding:32px; background:#FFFDFD; border:1px solid var(--color-dusty-rose); border-radius:var(--radius-lg); box-shadow:var(--shadow-sm);">
@@ -264,16 +532,12 @@ $productPricing = getProductPricing($product);
             <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(265px, 1fr)); gap:20px;">
                 <?php foreach ($pairings as $paired): 
                     $isPairedFav = isProductFavorited($pdo, (int)$paired['id']);
-                    $pairedPricing = $paired['pricing'] ?? getProductPricing($paired);
                     $bundleInfo = $paired['bundle'] ?? ['is_eligible' => false, 'discount_amount' => 0, 'discount_percent' => 0, 'bundle_total' => 0];
                     $pairNote = isJapanese() ? ($paired['pairing_note_ja'] ?? '') : ($paired['pairing_note_en'] ?? '');
                 ?>
                     <div class="product-card" style="display:flex; flex-direction:column; justify-content:space-between; border-color:<?= !empty($bundleInfo['is_eligible']) ? 'var(--color-dusty-rose)' : 'var(--color-border)'; ?>;">
                         <div class="product-img-wrapper" style="position:relative;">
                             <div class="product-badges">
-                                <?php if ($pairedPricing['is_on_sale']): ?>
-                                    <span class="badge badge-discount">-<?= $pairedPricing['sale_discount_percent']; ?>% OFF</span>
-                                <?php endif; ?>
                                 <?php if (!empty($bundleInfo['is_eligible'])): ?>
                                     <span class="badge" style="background:#FF477E; color:#FFFFFF; font-weight:700; font-size:0.72rem; box-shadow:0 2px 6px rgba(255,71,126,0.3);">
                                         <?= sprintf(e(__('pairing_bundle_badge', 'Bundle: Save %s')), formatPrice($bundleInfo['discount_amount'])); ?>
@@ -317,18 +581,9 @@ $productPricing = getProductPricing($product);
                             <div class="product-footer" style="margin-top:10px; padding-top:12px; border-top:1px dashed var(--color-border-light); display:flex; flex-direction:column; gap:10px;">
                                 <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
                                     <div>
-                                        <?php if ($pairedPricing['is_on_sale']): ?>
-                                            <span style="font-size:0.8rem; text-decoration:line-through; color:var(--color-secondary-text); margin-right:4px;">
-                                                <?= formatPrice($pairedPricing['original_price']); ?>
-                                            </span>
-                                            <span style="font-size:1.15rem; font-weight:700; color:#D6336C;">
-                                                <?= formatPrice($pairedPricing['current_price']); ?>
-                                            </span>
-                                        <?php else: ?>
-                                            <span style="font-size:1.15rem; font-weight:700; color:var(--color-deep-plum);">
-                                                <?= formatPrice($pairedPricing['current_price']); ?>
-                                            </span>
-                                        <?php endif; ?>
+                                        <span style="font-size:1.15rem; font-weight:700; color:var(--color-deep-plum);">
+                                            <?= formatPrice((int)$paired['price']); ?>
+                                        </span>
                                     </div>
 
                                     <a href="product.php?id=<?= $paired['id']; ?>" class="btn btn-secondary btn-sm" style="padding:5px 10px; font-size:0.78rem;">
@@ -363,73 +618,6 @@ $productPricing = getProductPricing($product);
             </div>
         </section>
     <?php endif; ?>
-
-    <!-- Reviews Section -->
-    <div style="margin-top:60px; padding-top:40px; border-top:1px solid var(--color-border);">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
-            <h2 style="font-size:1.8rem;"><?= e(__('customer_reviews', 'Customer Reviews')); ?> (<?= count($reviews); ?>)</h2>
-            <?php if ($canReview): ?>
-                <a href="#review-form" class="btn btn-secondary btn-sm"> <?= e(__('write_review', 'Write a Review')); ?></a>
-            <?php endif; ?>
-        </div>
-
-        <?php if (empty($reviews)): ?>
-            <p style="color:var(--color-secondary-text); font-style:italic;">
-                <?= e(__('no_reviews_yet', 'No reviews yet for this dessert. Be the first to share your thoughts!')); ?>
-            </p>
-        <?php else: ?>
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:20px;">
-                <?php foreach ($reviews as $rev): ?>
-                    <div style="background:#FFFFFF; border:1px solid var(--color-border); border-radius:var(--radius-md); padding:20px; box-shadow:var(--shadow-sm);">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                            <div>
-                                <strong><?= e($rev['user_name']); ?></strong>
-                                <span class="badge badge-available" style="font-size:0.7rem; margin-left:6px;"><?= e(__('review_verified', 'Verified Buyer')); ?></span>
-                            </div>
-                            <div style="font-size:0.8rem; color:var(--color-secondary-text);">
-                                <?= date('Y/m/d', strtotime($rev['created_at'])); ?>
-                            </div>
-                        </div>
-                        <div style="margin-bottom:8px;">
-                            <?= renderStars((float)$rev['rating']); ?>
-                        </div>
-                        <p style="font-size:0.92rem; color:var(--color-deep-text); line-height:1.6;">
-                            <?= nl2br(e($rev['comment'])); ?>
-                        </p>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-
-        <!-- Eligible User Review Submission Form -->
-        <?php if ($canReview): ?>
-            <div id="review-form" style="margin-top:40px; background:#FAF6F7; border:1px solid var(--color-dusty-rose); border-radius:var(--radius-md); padding:26px;">
-                <h3 style="margin-bottom:16px;"><?= e(__('write_review', 'Write a Review')); ?></h3>
-                <form action="api/review.php" method="POST">
-                    <input type="hidden" name="product_id" value="<?= $productId; ?>">
-                    <input type="hidden" name="csrf_token" value="<?= getCsrfToken(); ?>">
-
-                    <div class="form-group">
-                        <label class="form-label"><?= e(__('rating', 'Rating')); ?></label>
-                        <select name="rating" class="form-control" style="width:200px;" required>
-                            <option value="5">★★★★★ (5 - Excellent)</option>
-                            <option value="4">★★★★☆ (4 - Very Good)</option>
-                            <option value="3">★★★☆☆ (3 - Good)</option>
-                            <option value="2">★★☆☆☆ (2 - Fair)</option>
-                            <option value="1">★☆☆☆☆ (1 - Poor)</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label class="form-label"><?= e(__('your_review', 'Your Review')); ?></label>
-                        <textarea name="comment" rows="4" class="form-control" required placeholder="Share details of your experience with this confection..."></textarea>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary"><?= e(__('submit_review', 'Submit Review')); ?></button>
-                </form>
-            </div>
-        <?php endif; ?>
-    </div>
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

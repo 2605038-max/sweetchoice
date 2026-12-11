@@ -259,7 +259,7 @@ function initRecommendation() {
                             <a href="product.php?id=${item.id}" style="color:inherit; text-decoration:none;">${escapeHtml(item.name)}</a>
                         </h4>
                         <div class="ai-result-price">
-                            ${item.is_on_sale ? `<span class="price-original" style="margin-right:6px;">${formatPrice(item.original_price)}</span><span class="price-discounted">${formatPrice(item.price)}</span> <span class="badge badge-discount" style="font-size:0.7rem; margin-left:4px;">-${item.sale_discount_percent}% OFF</span>` : formatPrice(item.price)}
+                            ${formatPrice(item.price)}
                         </div>
                         ${item.description ? `<div class="ai-result-reason">${escapeHtml(item.description)}</div>` : ''}
                     </div>

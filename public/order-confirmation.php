@@ -330,11 +330,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <tr>
                         <td>
                             <strong><?= e($displayName); ?></strong>
-                            <?php if ($hadSalePrice): ?>
-                                <span class="badge badge-discount" style="font-size:0.68rem; padding:1px 6px; margin-left:4px;">
-                                    <?= e(__('special_offer_badge_short', 'SPECIAL OFFER')); ?>
-                                </span>
-                            <?php endif; ?>
                             <?php if ($hadBundleDisc): ?>
                                 <span class="badge" style="background:#FFE6EB; color:#C44569; font-size:0.7rem; padding:1px 6px; margin-left:4px;">
                                     <?= e(__('pairing_discount_applied', 'Bundle discount applied')); ?> (-<?= formatPrice($item['discount_amount']); ?>)
