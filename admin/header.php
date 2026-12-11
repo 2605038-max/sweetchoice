@@ -33,10 +33,21 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             font-family: 'Plus Jakarta Sans', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
         }
         .admin-nav {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
             background: #2D2224;
             color: #FAF4F4;
             padding: 0 20px;
             border-bottom: 1px solid rgba(231, 182, 188, 0.14);
+            transition: background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease, backdrop-filter 0.28s ease;
+        }
+        .admin-nav.scrolled {
+            background: rgba(45, 34, 36, 0.94);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom-color: rgba(231, 182, 188, 0.28);
+            box-shadow: 0 4px 18px rgba(24, 15, 17, 0.22);
         }
         .admin-nav-inner {
             display: flex;
@@ -158,7 +169,7 @@ $adminScript = basename($_SERVER['PHP_SELF']);
             border-radius: 10px;
             padding: 6px;
             box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
-            z-index: 1000;
+            z-index: 1010;
             list-style: none;
             margin: 0;
         }
@@ -489,6 +500,19 @@ $adminScript = basename($_SERVER['PHP_SELF']);
                 dropdownBtn.setAttribute('aria-expanded', 'false');
             }
         });
+    }
+    var adminNav = document.querySelector('.admin-nav');
+    if (adminNav) {
+        var handleAdminScroll = function() {
+            if (window.scrollY > 10) {
+                adminNav.classList.add('scrolled');
+            } else {
+                adminNav.classList.remove('scrolled');
+            }
+        };
+        window.addEventListener('scroll', handleAdminScroll, { passive: true });
+        window.addEventListener('pageshow', handleAdminScroll, { passive: true });
+        handleAdminScroll();
     }
 })();
 </script>

@@ -17,7 +17,7 @@ ensureOrderPaymentColumns($pdo);
 $orderNumber = trim($_GET['order'] ?? '');
 if ($orderNumber === '') {
     http_response_code(400);
-    exit('Order number is required.');
+    exit(isJapanese() ? '注文番号が必要です。' : 'Order number is required.');
 }
 
 $orderStmt = $pdo->prepare("
@@ -38,7 +38,7 @@ $order = $orderStmt->fetch();
 
 if (!$order) {
     http_response_code(404);
-    exit('Order not found.');
+    exit(isJapanese() ? 'ご注文が見つかりませんでした。' : 'Order not found.');
 }
 
 // Ensure actual customer fields are used (never substituting an admin profile)
@@ -72,11 +72,18 @@ $itemsStmt = $pdo->prepare("
 $itemsStmt->execute([$order['id']]);
 $items = $itemsStmt->fetchAll();
 
-$shopMeta = [
-    'address' => getShopSetting($pdo, 'shop_address', 'Ginza 4-2-11, Chuo-ku, Tokyo 104-0061, Japan'),
-    'phone'   => getShopSetting($pdo, 'shop_phone', '+81 3-5555-0199'),
-    'hours'   => getShopSetting($pdo, 'business_hours_display', 'Mon - Sun: 10:00 AM - 8:00 PM'),
-];
+foreach ($items as &$itemRow) {
+    if (!empty($itemRow['customization_summary'])) {
+        $itemRow['customization_summary'] = SweetChoiceReceiptPDF::localizeCustomizationSummary(
+            $pdo,
+            (int)($itemRow['product_id'] ?? 0),
+            $itemRow['customization_summary']
+        );
+    }
+}
+unset($itemRow);
+
+$shopMeta = SweetChoiceReceiptPDF::getLocalizedShopMeta($pdo);
 
 $generator = new SweetChoiceReceiptPDF();
 $pdfBytes = $generator->render($order, $items, $shopMeta);

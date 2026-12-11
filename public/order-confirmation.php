@@ -22,6 +22,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/language.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/checkout.php';
+require_once __DIR__ . '/../includes/receipt_pdf.php';
 
 $pdo = getDB();
 ensureOrderPaymentColumns($pdo);
@@ -73,15 +74,6 @@ $itemsStmt = $pdo->prepare("
 $itemsStmt->execute([$order['id']]);
 $orderItems = $itemsStmt->fetchAll();
 
-// Retrieve actual customer details strictly from order record (fallback only to non-admin customer profile)
-$isCustomerAccount = (($order['account_role'] ?? '') !== 'admin');
-$customerDisplayName  = trim((string)($order['customer_name'] ?? ''));
-$customerDisplayPhone = trim((string)($order['customer_phone'] ?? ''));
-$customerDisplayEmail = trim((string)($order['customer_email'] ?? ''));
-if ($customerDisplayName === '' && $isCustomerAccount)  $customerDisplayName  = trim((string)($order['account_name'] ?? ''));
-if ($customerDisplayPhone === '' && $isCustomerAccount) $customerDisplayPhone = trim((string)($order['account_phone'] ?? ''));
-if ($customerDisplayEmail === '' && $isCustomerAccount) $customerDisplayEmail = trim((string)($order['account_email'] ?? ''));
-
 // Live Payment State derived strictly from database (never assumed paid for cash)
 $isPaid = (strtolower((string)$order['payment_status']) === 'paid');
 $paidAtFormatted = !empty($order['paid_at']) ? date('Y/m/d H:i', strtotime($order['paid_at'])) : null;
@@ -96,9 +88,10 @@ $pairingDiscountTotal = (int)($order['pairing_discount_total'] ?? 0);
 $gameDiscountTotal = (int)($order['game_discount_total'] ?? 0);
 $eligibleProductSubtotal = (int)$order['subtotal'] + $pairingDiscountTotal;
 
-$shopAddress = getShopSetting($pdo, 'shop_address', 'Ginza 4-2-11, Chuo-ku, Tokyo 104-0061, Japan');
-$shopPhone   = getShopSetting($pdo, 'shop_phone', '+81 3-5555-0199');
-$shopHours   = getShopSetting($pdo, 'business_hours_display', 'Mon - Sun: 10:00 AM - 8:00 PM');
+$shopMeta    = SweetChoiceReceiptPDF::getLocalizedShopMeta($pdo);
+$shopAddress = $shopMeta['address'];
+$shopPhone   = $shopMeta['phone'];
+$shopHours   = $shopMeta['hours'];
 
 $docHeading = $isPaid
     ? __('official_receipt_heading', 'OFFICIAL PAYMENT RECEIPT')
@@ -179,12 +172,12 @@ require_once __DIR__ . '/../includes/header.php';
                     <div>
                         <div class="receipt-brand-name">SWEET CHOICE</div>
                         <div class="receipt-brand-sub">
-                            ATELIER GINZA TOKYO &mdash; <?= e($docHeading); ?>
+                            <?= e(__('receipt_atelier_subtitle', 'ATELIER GINZA TOKYO')); ?> &mdash; <?= e($docHeading); ?>
                         </div>
                     </div>
                 </div>
                 <div class="receipt-shop-meta">
-                    <?= e($shopAddress); ?> &middot; Tel: <?= e($shopPhone); ?>
+                    <?= e($shopAddress); ?> &middot; <?= e(__('footer_tel_label', 'Tel: ')); ?><?= e($shopPhone); ?>
                 </div>
             </div>
 
@@ -214,7 +207,11 @@ require_once __DIR__ . '/../includes/header.php';
                     </p>
                 </div>
                 <div class="receipt-amount-due-box">
-                    <span class="receipt-amount-due-label"><?= e(__('payment_amount_due_label', 'Total Amount Due')); ?> (<?= e(__('payment_badge_unpaid', 'UNPAID')); ?>)</span>
+                    <span class="receipt-amount-due-label">
+                        <?= e(isJapanese()
+                            ? __('payment_amount_due_label', 'お支払い予定金額') . '（' . __('payment_badge_unpaid', '未払い') . '）'
+                            : __('payment_amount_due_label', 'Total Amount Due') . ' (' . __('payment_badge_unpaid', 'UNPAID') . ')'); ?>
+                    </span>
                     <strong class="receipt-amount-due-val"><?= formatPrice($order['grand_total']); ?></strong>
                 </div>
             </div>
@@ -253,7 +250,7 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
         <?php endif; ?>
 
-        <!-- Fulfillment & Customer / Payment Info Grid -->
+        <!-- Fulfillment & Order Info -->
         <?php
             $fType = $order['fulfillment_type'];
             $fHeading = match($fType) {
@@ -262,7 +259,7 @@ require_once __DIR__ . '/../includes/header.php';
                 default => __('pickup_details', 'Pickup Details'),
             };
         ?>
-        <div class="form-row receipt-info-grid">
+        <div class="receipt-info-grid">
             <div class="receipt-info-box">
                 <h4 class="receipt-info-heading"><?= e($fHeading); ?></h4>
                 <p><strong><?= e(__('order_number', 'Order Number')); ?>:</strong> <code><?= e($order['order_number']); ?></code></p>
@@ -285,22 +282,6 @@ require_once __DIR__ . '/../includes/header.php';
                     <p><strong><?= e(__('order_boutique_address_label', 'Boutique Café')); ?>:</strong> <?= e($shopAddress); ?></p>
                 <?php endif; ?>
             </div>
-
-            <div class="receipt-info-box">
-                <h4 class="receipt-info-heading"><?= e(__('customer_info', 'Customer & Payment Details')); ?></h4>
-                <p><strong><?= e(__('full_name', 'Customer Name')); ?>:</strong> <?= e($customerDisplayName); ?></p>
-                <p><strong><?= e(__('phone_number', 'Phone')); ?>:</strong> <?= e($customerDisplayPhone); ?></p>
-                <p><strong><?= e(__('email_address', 'Email')); ?>:</strong> <?= e($customerDisplayEmail); ?></p>
-                <p><strong><?= e(__('payment_section', 'Payment Method')); ?>:</strong> <?= e($paymentMethodDisplay); ?></p>
-                <p>
-                    <strong><?= e(__('payment_status_label', 'Payment Status')); ?>:</strong>
-                    <?= e($paymentStatusText); ?>
-                    <span style="margin-left:6px;"><?= renderPaymentStatusBadge($order['payment_status']); ?></span>
-                </p>
-                <?php if ($isPaid && $paidAtFormatted): ?>
-                    <p><strong><?= e(__('payment_confirmed_at_label', 'Payment Confirmed At')); ?>:</strong> <?= e($paidAtFormatted); ?></p>
-                <?php endif; ?>
-            </div>
         </div>
 
         <?php if (!empty($order['notes'])): ?>
@@ -315,15 +296,14 @@ require_once __DIR__ . '/../includes/header.php';
                 <tr>
                     <th><?= e(__('item', 'Item')); ?></th>
                     <th style="text-align:center;"><?= e(__('quantity', 'Quantity')); ?></th>
-                    <th style="text-align:right;"><?= e(__('price', 'Unit Price')); ?></th>
+                    <th style="text-align:right;"><?= e(__('receipt_unit_price', 'Unit Price')); ?></th>
                     <th style="text-align:right;"><?= e(__('subtotal', 'Total')); ?></th>
                 </tr>
             </thead>
             <tbody>
                 <?php foreach ($orderItems as $item):
-                    $displayName = isJapanese()
-                        ? (!empty($item['prod_name_ja']) ? $item['prod_name_ja'] : $item['product_name'])
-                        : (!empty($item['prod_name_en']) ? $item['prod_name_en'] : $item['product_name']);
+                    $displayName = getLocalized($item, 'prod_name') ?: (string)$item['product_name'];
+                    $displayCustomSummary = SweetChoiceReceiptPDF::localizeCustomizationSummary($pdo, (int)($item['product_id'] ?? 0), $item['customization_summary'] ?? null);
                     $hadSalePrice = !empty($item['original_price']) && (int)$item['original_price'] > (int)$item['price'];
                     $hadBundleDisc = !empty($item['discount_amount']) && (int)$item['discount_amount'] > 0;
                 ?>
@@ -335,9 +315,9 @@ require_once __DIR__ . '/../includes/header.php';
                                     <?= e(__('pairing_discount_applied', 'Bundle discount applied')); ?> (-<?= formatPrice($item['discount_amount']); ?>)
                                 </span>
                             <?php endif; ?>
-                            <?php if (!empty($item['customization_summary'])): ?>
+                            <?php if ($displayCustomSummary !== ''): ?>
                                 <div style="font-size:0.8rem; color:var(--color-secondary-text); margin-top:2px;">
-                                    <?= e($item['customization_summary']); ?>
+                                    <?= e($displayCustomSummary); ?>
                                 </div>
                             <?php endif; ?>
                         </td>
@@ -401,11 +381,11 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <div class="receipt-sheet-footer">
-            <span>Sweet Choice Ginza Boutique Café &middot; <?= e($shopHours); ?></span>
+            <span><?= e(__('receipt_store_footer_name', 'Sweet Choice Ginza Boutique Café')); ?> &middot; <?= e($shopHours); ?></span>
             <span>
                 <?= $isPaid
-                    ? e(__('all_prices_jpy', 'All prices in Japanese Yen (¥ / JPY) including tax.'))
-                    : e(isJapanese() ? '※ 未払いの注文確認書です（公式領収書はお支払い確認後に発行されます）' : 'Order Confirmation (UNPAID) — Official payment receipt is issued after counter payment.'); ?>
+                    ? e(__('receipt_paid_footer_note', 'Thank you for your order! All prices are displayed in Japanese Yen (JPY / ¥) including consumption tax.'))
+                    : e(__('receipt_unpaid_footer_note', 'Order Confirmation (UNPAID) — Official payment receipt is issued after counter payment.')); ?>
             </span>
         </div>
     </article>

@@ -614,17 +614,19 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 6. Header Scroll Transition (Transparent to Solid on homepage)
+    // 6. Header Scroll Transition (Transparent at top to Solid frosted on scroll across all pages)
     const siteNavbar = document.querySelector('.site-navbar');
-    if (siteNavbar && document.body.classList.contains('page-home')) {
+    if (siteNavbar) {
+        const scrollThreshold = document.body.classList.contains('page-home') ? 40 : 10;
         const handleScroll = () => {
-            if (window.scrollY > 40) {
+            if (window.scrollY > scrollThreshold) {
                 siteNavbar.classList.add('scrolled');
             } else {
                 siteNavbar.classList.remove('scrolled');
             }
         };
         window.addEventListener('scroll', handleScroll, { passive: true });
+        window.addEventListener('pageshow', handleScroll, { passive: true });
         handleScroll();
     }
 

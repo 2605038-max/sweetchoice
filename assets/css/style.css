@@ -212,26 +212,28 @@ h1, h2, h3, h4, h5, .brand-text {
 }
 
 
-/* Homepage Transparent Navbar Overlay */
-body.page-home .site-navbar {
+/* Shared Sticky Navbar (Transparent at Top, Solid Frosted on Scroll Across All Pages) */
+.site-navbar {
   background-color: transparent;
   border-bottom: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow: none;
   position: sticky;
   top: 0;
   z-index: 1000;
+  width: 100%;
+  transition: background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease, backdrop-filter 0.28s ease;
 }
 
-body.page-home .site-navbar:not(.scrolled) .brand-wrapper {
+.site-navbar:not(.scrolled) .brand-wrapper {
   filter: none;
 }
 
-body.page-home .site-navbar:not(.scrolled) .nav-item a {
+.site-navbar:not(.scrolled) .nav-item a {
   text-shadow: 0 1px 1px rgba(255, 255, 255, 0.5);
   font-weight: 600;
 }
 
-body.page-home .site-navbar.scrolled {
+.site-navbar.scrolled {
   background-color: rgba(250, 246, 240, 0.96);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
